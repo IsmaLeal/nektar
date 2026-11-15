@@ -371,6 +371,9 @@ void DOVelocityCorrectionScheme::v_InitObject(bool DeclareField)
         "ALE not supported with DOVelocityCorrectionScheme.");
     ASSERTL0(!m_meshDistorted,
         "Distorted mesh not supported with DOVelocityCorrectionScheme.");
+    ASSERTL0(m_nConvectiveFields == (int)m_velocity.size(),
+        "Extra transported fields not supported with "
+        "DOVelocityCorrectionScheme.");
     for (int c = 0; c < (int)m_velocity.size(); ++c)
     {
         ASSERTL0(std::dynamic_pointer_cast<MultiRegions::ContField>(
@@ -393,8 +396,6 @@ void DOVelocityCorrectionScheme::v_InitObject(bool DeclareField)
 
     m_session->MatchSolverInfo("DOAllowConstantModes", "True",
                                m_doAllowConstantModes, false);
-    m_session->MatchSolverInfo("DOBatchedSolve", "True",
-                               m_doBatchedSolve, false);
     {
         // empirical resampling is the default; PODTailFill=Gaussian
         // restores the legacy zero-centred fill (needed to reproduce runs
@@ -1757,134 +1758,6 @@ void DOVelocityCorrectionScheme::v_EvaluateAdvection_SetPressureBCs(
 }
 
 /**
- * Solves the pressure Poisson equation for one DO mode (core, no save/restore).
- * Caller is responsible for zeroing pbnd and restoring m_pressure state.
- */
-void DOVelocityCorrectionScheme::ModePressureSolve(
-    const Array<OneD, Array<OneD, NekDouble>> &uhatPhys,
-    NekDouble aii_Dt, const Array<OneD, const NekDouble> &pGuess,
-    Array<OneD, NekDouble> &pCoeffsOut)
-{
-    const int nVel  = m_velocity.size();
-    const int nPhys = m_fields[0]->GetTotPoints();
-    const int npC   = m_pressure->GetNcoeffs();
-
-    // poisson_RHS = div(uhat) / aii_Dt
-    Array<OneD, NekDouble> poisson_RHS(nPhys, 0.0), tmp(nPhys, 0.0);
-    for (int c = 0; c < nVel; ++c)
-    {
-        m_fields[m_velocity[c]]->PhysDeriv(c, uhatPhys[c], tmp);
-        Vmath::Vadd(nPhys, tmp.data(), 1, poisson_RHS.data(), 1,
-                    poisson_RHS.data(), 1);
-    }
-    Vmath::Smul(nPhys, 1.0/aii_Dt, poisson_RHS.data(), 1,
-                poisson_RHS.data(), 1);
-
-    // Save and zero pressure BCs (modes need homogeneous Neumann).
-    auto pbnd = m_pressure->GetBndCondExpansions();
-    std::vector<std::vector<NekDouble>> savedPBnd(pbnd.size());
-    for (int n = 0; n < (int)pbnd.size(); ++n)
-    {
-        const int nc = pbnd[n]->GetNcoeffs();
-        savedPBnd[n].assign(pbnd[n]->GetCoeffs().data(),
-                            pbnd[n]->GetCoeffs().data() + nc);
-        Vmath::Zero(nc, pbnd[n]->UpdateCoeffs().data(), 1);
-    }
-
-    StdRegions::ConstFactorMap factors;
-    factors[StdRegions::eFactorLambda] = 0.0;
-    // Warm start from this mode's previous pressure solution: iterative
-    // solvers converge in fewer iterations, direct solvers ignore it, and
-    // the answer is guess-independent (a pinned Dirichlet vertex removes
-    // the pure-Neumann null space at the assembly-map level).
-    Vmath::Vcopy(npC, pGuess.data(), 1, m_pressure->UpdateCoeffs().data(), 1);
-    m_pressure->HelmSolve(poisson_RHS, m_pressure->UpdateCoeffs(), factors);
-    Vmath::Vcopy(npC, m_pressure->GetCoeffs().data(), 1, pCoeffsOut.data(), 1);
-
-    // Restore pressure BCs.
-    for (int n = 0; n < (int)pbnd.size(); ++n)
-        std::copy(savedPBnd[n].begin(), savedPBnd[n].end(),
-                  pbnd[n]->UpdateCoeffs().data());
-}
-
-/**
- * Solves the viscous Helmholtz step for one DO mode, component-wise.
- * Builds Helmholtz RHS = (- uhat / aii_Dt + grad(p)) / \nu, then calls
- * HelmSolve for each velocity component (zeroing its coeffs first).
- * Leaves m_fields and m_pressure in the mode state; DOImplicitSolve
- * restores the mean-field state after the full mode loop.
- *
- * The equation solved is valid for any IMEX order:
- *  (lap - 1/(\nu aii_Dt))u_k^{n+1} = -uhat_k/(\nu aii_Dt)
- *                                    + \partial_k p^{n+1} / \nu.
- */
-void DOVelocityCorrectionScheme::ModeViscousSolve(
-    const Array<OneD, Array<OneD, NekDouble>> &uhatPhys,
-    const Array<OneD, NekDouble> &pCoeffsIn, NekDouble aii_Dt,
-    const Array<OneD, const NekDouble> &uGuessCoeffs,
-    Array<OneD, Array<OneD, NekDouble>> &uNewPhys,
-    Array<OneD, Array<OneD, NekDouble>> &uNewCoeffs)
-{
-    const int nVel  = m_velocity.size();
-    const int nPhys = m_fields[0]->GetTotPoints();
-    const int npC   = m_pressure->GetNcoeffs();
-
-    // Helmholtz RHS [k] = (- uhat_k / aii_Dt + \partial_k p) / nu
-    Array<OneD, Array<OneD, NekDouble>> helmholtz_RHS(m_nConvectiveFields);
-    // copy pCoeffsIn into m_pressure, compute gradient
-    Vmath::Vcopy(npC, pCoeffsIn.data(), 1,
-                 m_pressure->UpdateCoeffs().data(), 1);
-    m_pressure->BwdTrans(m_pressure->GetCoeffs(), m_pressure->UpdatePhys());
-    for (int k = 0; k < m_nConvectiveFields; ++k)       // allocate space
-        helmholtz_RHS[k] = Array<OneD, NekDouble>(nPhys, 0.0);
-    if (nVel == 2)  // differentiates p wrt all convective directions
-        m_pressure->PhysDeriv(m_pressure->GetPhys(), helmholtz_RHS[0],
-                              helmholtz_RHS[1]);
-    else
-        m_pressure->PhysDeriv(m_pressure->GetPhys(), helmholtz_RHS[0],
-                              helmholtz_RHS[1], helmholtz_RHS[2]);
-    // helmholtz_RHS[k] -= uhatPhys[k]/(\nu aii_Dt)
-    for (int k = 0; k < m_nConvectiveFields; ++k)
-    {
-        if (k < nVel)
-            Vmath::Svtvp(nPhys, -1.0/aii_Dt, uhatPhys[k].data(), 1,
-                         helmholtz_RHS[k].data(), 1,
-                         helmholtz_RHS[k].data(), 1);
-        Vmath::Smul(nPhys, 1.0/m_diffCoeff[k],
-                    helmholtz_RHS[k].data(), 1, helmholtz_RHS[k].data(), 1);
-    }
-
-    // solve (lap - lambda) u_k = helmholtz_RHS[k]
-    StdRegions::ConstFactorMap factors;
-    for (int k = 0; k < m_nConvectiveFields; ++k)
-    {
-        // eFactorLambda = 1/(aii_Dt*nu), where aii_Dt is the implicit weight
-        factors[StdRegions::eFactorLambda] = 1.0/aii_Dt/m_diffCoeff[k];
-        // warm start from this mode's previous velocity solution (used by
-        // iterative solvers as the initial guess, ignored by direct ones)
-        if (k < nVel)
-        {
-            Vmath::Vcopy(m_fields[m_velocity[k]]->GetNcoeffs(),
-                         uGuessCoeffs.data() +
-                             k*m_fields[m_velocity[k]]->GetNcoeffs(), 1,
-                         m_fields[m_velocity[k]]->UpdateCoeffs().data(), 1);
-        }
-        else
-        {
-            Vmath::Zero(m_fields[m_velocity[k]]->GetNcoeffs(),
-                        m_fields[m_velocity[k]]->UpdateCoeffs().data(), 1);
-        }
-        m_fields[m_velocity[k]]->HelmSolve(helmholtz_RHS[k],
-            m_fields[m_velocity[k]]->UpdateCoeffs(), factors);
-        m_fields[m_velocity[k]]->BwdTrans(
-            m_fields[m_velocity[k]]->GetCoeffs(), uNewPhys[k]);
-        Vmath::Vcopy(m_fields[m_velocity[k]]->GetNcoeffs(),
-                     m_fields[m_velocity[k]]->GetCoeffs().data(), 1,
-                     uNewCoeffs[k].data(), 1);
-    }
-}
-
-/**
  * RHS for explicit (Poisson) step, called by the time integrator m_doScheme.
  *      - in[0,...,m_nDOModes*nVel-1]: mode phys at time t (one per (i,c));
  *      - in[m_doYIdx]: local Y shard at time t (m_npLocal*m_nDOModes).
@@ -2086,8 +1959,8 @@ void DOVelocityCorrectionScheme::DOExplicitRhs(
  *      - in[m_doYIdx] : local Y shard predictor (m_npLocal*m_nDOModes);
  *      - out: post-implicit state: modes u_i^{n+1}, Y identity-copied;
  *      - lambda: IMEX implicit weight ((2/3)dt in BDF2, dt in BDF1 startup).
- * For each mode, runs ModePressureSolve, then ModeViscousSolve. Both helpers
- * take lambda as their implicit-weight argument (for any IMEX order).
+ * The mode solves run in DOImplicitSolveBatched, which takes lambda as its
+ * implicit-weight argument (for any IMEX order).
  * Also, m_DOModePCoeffs[i] is overwritten with p_i^{n+1} so the next
  * DOExplicitRhs sees consistent grad(p_k).
  */
@@ -2100,115 +1973,30 @@ void DOVelocityCorrectionScheme::DOImplicitSolve(
 {
     if (m_nDOModes == 0) return;
 
-    const int nVel     = m_velocity.size();
-    const int nPhys    = m_fields[0]->GetTotPoints();
-    const int nCoeffs  = m_fields[0]->GetNcoeffs();
-    const int nPC      = m_pressure->GetNcoeffs();
-    const int nPP      = m_pressure->GetTotPoints();
-
-    // save mean-field state to restore (helpers modify m_fields/m_pressure)
-    std::vector<Array<OneD, NekDouble>> svc(nVel), svp(nVel);
-    for (int c = 0; c < nVel; ++c)
-    {
-        const int nc = m_fields[m_velocity[c]]->GetNcoeffs();
-        const int np = m_fields[m_velocity[c]]->GetTotPoints();
-        svc[c] = Array<OneD, NekDouble>(nc);
-        svp[c] = Array<OneD, NekDouble>(np);
-        Vmath::Vcopy(nc, m_fields[m_velocity[c]]->GetCoeffs().data(),
-                     1, svc[c].data(), 1);
-        Vmath::Vcopy(np, m_fields[m_velocity[c]]->GetPhys().data(),
-                     1, svp[c].data(), 1);
-    }
-    Array<OneD, NekDouble> sPC(nPC), sPP(nPP);
-    Vmath::Vcopy(nPC, m_pressure->GetCoeffs().data(), 1, sPC.data(), 1);
-    Vmath::Vcopy(nPP, m_pressure->GetPhys().data(),   1, sPP.data(), 1);
-
     // homogenise velocity BCs for the per-mode solves; restored at the end
     auto bcState = CaptureVelocityBCState(m_fields, m_velocity);
     HomogenizeVelocityBCsForModes(m_fields, m_velocity);
 
-    // Mode solves grouped by operator: all pressure Poissons first, then
-    // all viscous Helmholtz solves. Consecutive solves of the same matrix
-    // keep any SuccessiveRHS projection basis coherent and reuse the warm
-    // preconditioner; each solve's inputs are unchanged, so direct-solver
-    // results are identical to the interleaved ordering. The previous
-    // solutions (m_DOModePCoeffs / m_DOModeCoeffs, still holding the last
-    // stage's values) warm-start the iterative solvers. With
-    // DOBatchedSolve, the same solves run through HelmSolveBatched so
-    // every CG iteration serves all modes with a single AllReduce.
-    if (m_doBatchedSolve && m_nConvectiveFields == (int)nVel)
-    {
-        DOImplicitSolveBatched(in, out, lambda);
-    }
-    else
-    {
-        // arrays reused across modes
-        Array<OneD, Array<OneD, NekDouble>> uhat(nVel), uNewPhys(nVel),
-                                            uNewCoeffs(nVel);
-        Array<OneD, NekDouble> pMode(nPC, 0.0);
-        for (int c = 0; c < nVel; ++c)
-        {
-            uhat[c]       = Array<OneD, NekDouble>(nPhys, 0.0);
-            uNewPhys[c]   = Array<OneD, NekDouble>(nPhys, 0.0);
-            uNewCoeffs[c] = Array<OneD, NekDouble>(nCoeffs, 0.0);
-        }
-
-        for (int i = 0; i < m_nDOModes; ++i)
-        {
-            for (int c = 0; c < nVel; ++c)
-                Vmath::Vcopy(nPhys, in[i*nVel + c].data(), 1,
-                            uhat[c].data(), 1);
-            ModePressureSolve(uhat, lambda, m_DOModePCoeffs + i*nPC, pMode);
-            Vmath::Vcopy(nPC, pMode.data(), 1,  // cache p_i for next Y-RHS
-                         m_DOModePCoeffs.data() + i*nPC, 1);
-        }
-        for (int i = 0; i < m_nDOModes; ++i)
-        {
-            for (int c = 0; c < nVel; ++c)
-                Vmath::Vcopy(nPhys, in[i*nVel + c].data(), 1,
-                            uhat[c].data(), 1);
-            ModeViscousSolve(uhat, m_DOModePCoeffs + i*nPC, lambda,
-                             m_DOModeCoeffs + i*nVel*nCoeffs,
-                             uNewPhys, uNewCoeffs);
-            for (int c = 0; c < nVel; ++c)
-            {
-                Vmath::Vcopy(nPhys, uNewPhys[c].data(), 1,
-                             out[i*nVel + c].data(), 1);
-                Vmath::Vcopy(nCoeffs, uNewCoeffs[c].data(), 1,
-                             m_DOModeCoeffs.data()
-                             + (i*nVel + c)*nCoeffs, 1);
-            }
-        }
-    }
+    DOImplicitSolveBatched(in, out, lambda);
 
     // Y: identity implicit operator (the Y system has no implicit term)
     Vmath::Vcopy(m_npLocal*m_nDOModes, in[m_doYIdx].data(), 1,
                  out[m_doYIdx].data(), 1);
 
-    // Restore mean-field state.
+    // Restore velocity BCs.
     RestoreVelocityBCState(m_fields, bcState);
-    for (int c = 0; c < nVel; ++c)
-    {
-        Vmath::Vcopy(svc[c].size(), svc[c].data(), 1,
-                     m_fields[m_velocity[c]]->UpdateCoeffs().data(), 1);
-        Vmath::Vcopy(svp[c].size(), svp[c].data(), 1,
-                     m_fields[m_velocity[c]]->UpdatePhys().data(), 1);
-    }
-    Vmath::Vcopy(nPC, sPC.data(), 1, m_pressure->UpdateCoeffs().data(), 1);
-    Vmath::Vcopy(nPP, sPP.data(), 1, m_pressure->UpdatePhys().data(),   1);
 }
 
 /**
- * Batched variant of the per-mode solves in DOImplicitSolve: the S mode
+ * Mode solves of DOImplicitSolve, batched over the modes: the S mode
  * Poisson systems are solved by one ContField::HelmSolveBatched call and
  * the S viscous Helmholtz systems by one call per velocity component, so
  * every conjugate-gradient iteration performs a single AllReduce covering
- * all modes. RHS construction, warm starts and outputs mirror
- * ModePressureSolve and ModeViscousSolve; configurations the batched
- * library path does not support fall back to per-column scalar solves
- * inside HelmSolveBatched, keeping the results equivalent either way.
- * The caller has already homogenised the velocity BCs and saved the
- * mean-field state.
+ * all modes. Each system is warm-started from the previous solution of
+ * its mode (m_DOModePCoeffs, m_DOModeCoeffs), which the new solution
+ * overwrites. Configurations the batched library path does not support
+ * fall back to per-column scalar solves inside HelmSolveBatched.
+ * The caller has already homogenised the velocity BCs.
  */
 void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
     const Array<OneD, const Array<OneD, NekDouble>> &in,
@@ -2224,10 +2012,10 @@ void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
 
     auto press =
         std::dynamic_pointer_cast<MultiRegions::ContField>(m_pressure);
-    ASSERTL0(press, "DOBatchedSolve requires a CG pressure field.");
+    ASSERTL0(press, "DOVelocityCorrectionScheme: CG pressure only.");
 
     // ---- S mode Poisson systems in one batch ----
-    // poisson_RHS_i = div(uhat_i) / lambda, as in ModePressureSolve
+    // poisson_RHS_i = div(uhat_i) / lambda
     Array<OneD, Array<OneD, NekDouble>> pRhs(S), pOut(S);
     Array<OneD, NekDouble> tmpDeriv(nPhys);
     for (int i = 0; i < S; ++i)
@@ -2247,7 +2035,7 @@ void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
     }
 
     // zero pressure BCs for the whole batch (modes need homogeneous
-    // Neumann), restored afterwards as in ModePressureSolve
+    // Neumann), restored afterwards
     auto pbnd = m_pressure->GetBndCondExpansions();
     std::vector<std::vector<NekDouble>> savedPBnd(pbnd.size());
     for (int n = 0; n < (int)pbnd.size(); ++n)

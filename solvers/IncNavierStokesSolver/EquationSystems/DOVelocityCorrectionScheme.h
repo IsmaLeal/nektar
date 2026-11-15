@@ -143,12 +143,6 @@ protected:
     /// PODTailFill = Gaussian restores the legacy fill for reproducing
     /// older runs.
     bool m_podEmpiricalTail = true;
-    /// batch the per-mode pressure/viscous solves through
-    /// ContField::HelmSolveBatched (one AllReduce per CG iteration for all
-    /// modes). Set by SOLVERINFO DOBatchedSolve; only effective with
-    /// iterative solvers -- unsupported configurations fall back to the
-    /// scalar path inside the library.
-    bool m_doBatchedSolve = false;
     /// allow modes to have non-zero spatial mean (constant component).
     /// Required for fully-periodic ICs whose dominant variability is a uniform
     /// flow direction (e.g. Mowlavi & Sapsis 2018 Fig. 10). When false, the
@@ -299,23 +293,6 @@ protected:
     void AssembleYRhs(const NekDouble *ipKi, const NekDouble *ipKli,
                       Array<OneD, NekDouble> &rhs);
 
-    /// Poisson explicit solve for one mode; pGuess warm-starts iterative
-    /// solvers (ignored by direct ones)
-    void ModePressureSolve(
-        const Array<OneD, Array<OneD, NekDouble>> &uhatPhys,
-        NekDouble aii_Dt,
-        const Array<OneD, const NekDouble> &pGuess,
-        Array<OneD, NekDouble> &pCoeffsOut);
-    /// Helmholtz implicit solve for one mode; uGuessCoeffs (nVel*nCoeffs
-    /// slab) warm-starts iterative solvers (ignored by direct ones)
-    void ModeViscousSolve(
-        const Array<OneD, Array<OneD, NekDouble>> &uhatPhys,
-        const Array<OneD, NekDouble> &pCoeffsIn,
-        NekDouble aii_Dt,
-        const Array<OneD, const NekDouble> &uGuessCoeffs,
-        Array<OneD, Array<OneD, NekDouble>> &uNewPhys,
-        Array<OneD, Array<OneD, NekDouble>> &uNewCoeffs);
-
     /// DO subsystem explicit-RHS registered with m_doScheme.
     /// in holds the packed state at time t (modes^t + Y^t); out receives
     /// the explicit RHS for each variable. Reads m_meanAtTn.
@@ -328,16 +305,16 @@ protected:
 
     /// DO subsystem implicit-solve callback registered with m_doScheme. For
     /// each mode variable, runs the Poisson + Helmholtz pipeline
-    /// (ModePressureSolve + ModeViscousSolve). The Y variable has no implicit
-    /// term (identity copy).
+    /// (DOImplicitSolveBatched). The Y variable has no implicit term
+    /// (identity copy).
     void DOImplicitSolve(
         const Array<OneD, const Array<OneD, NekDouble>> &in,
         Array<OneD, Array<OneD, NekDouble>>             &out,
         const NekDouble                                  time,
         const NekDouble                                  lambda);
-    /// batched variant of the mode solves in DOImplicitSolve: one
+    /// mode solves of DOImplicitSolve, batched over the modes: one
     /// HelmSolveBatched call for the S Poisson systems and one per velocity
-    /// component for the S Helmholtz systems (DOBatchedSolve = True)
+    /// component for the S Helmholtz systems
     void DOImplicitSolveBatched(
         const Array<OneD, const Array<OneD, NekDouble>> &in,
         Array<OneD, Array<OneD, NekDouble>>             &out,
