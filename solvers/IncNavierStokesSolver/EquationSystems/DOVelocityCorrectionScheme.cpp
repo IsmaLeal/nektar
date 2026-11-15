@@ -1072,8 +1072,6 @@ void DOVelocityCorrectionScheme::ComputeForcingProjections()
     const NekDouble invNp = 1.0 / static_cast<NekDouble>(m_nDOParticles);
 
     Array<OneD, NekDouble> wg(nPhys);
-    std::fill(m_forcingG.begin(), m_forcingG.end(), 0.0);
-    std::vector<NekDouble> gCol(S, 0.0);
     for (int k = 0; k < K; ++k)         // loop over channels
         for (int c = 0; c < nVel; ++c)  // loop over components
         {
@@ -1083,11 +1081,8 @@ void DOVelocityCorrectionScheme::ComputeForcingProjections()
                         wg.data(), 1);
             Blas::Dgemv('T', nPhys, S, 1.0,
                         m_DOModePhys.data() + c*nPhys, nVel*nPhys,
-                        wg.data(), 1, 0.0, gCol.data(), 1);
-            for (int i = 0; i < S; ++i) // loop over modes
-            {
-                m_forcingG[i*K + k] += gCol[i];
-            }
+                        wg.data(), 1, (c == 0) ? 0.0 : 1.0,
+                        m_forcingG.data() + k, K);
         }
 
     // m_forcingA[i, k] = (1/Np) sum_p Y_{p,i} eta_{p,k}: local particle
@@ -2490,24 +2485,6 @@ void DOVelocityCorrectionScheme::DiagonaliseCov(
             }
         Vmath::Vcopy(m_nDOModes*blockSize, tmp.data(), 1, arr.data(), 1);
     };
-    auto rotateYi = [&](Array<OneD, NekDouble> &Yarr) {
-        if (Yarr.size() == 0) return;
-        std::vector<NekDouble> tmp(m_nDOModes, 0.0);
-        for (int p = 0; p < m_npLocal; ++p)
-        {
-            for (int i = 0; i < m_nDOModes; ++i)     // new mode i
-            {
-                NekDouble s = 0.0;
-                for (int j = 0; j < m_nDOModes; ++j) // old mode j
-                {
-                    s += V[j*m_nDOModes + i] * Yarr[p*m_nDOModes + j];
-                }
-                tmp[i] = s;
-            }
-            Vmath::Vcopy(m_nDOModes, tmp.data(), 1,
-                         Yarr.data() + p*m_nDOModes, 1);
-        }
-    };
 
     const int nVel    = m_velocity.size();
     const int nPhys   = m_fields[0]->GetTotPoints();
@@ -2517,29 +2494,21 @@ void DOVelocityCorrectionScheme::DiagonaliseCov(
     rotateModeBlocks(m_DOModePhys, nVel * nPhys);
     rotateModeBlocks(m_DOModeCoeffs, nVel * nCoeffs);
     rotateModeBlocks(m_DOModePCoeffs, nPC);
-    rotateYi(m_Yi);
+    // 'N': the sum runs over V's row index (ReOrthonormalise: G's column, 'T')
+    std::vector<NekDouble> Ytmp(m_nDOModes*m_npLocal);
+    Blas::Dgemm('N', 'N', m_nDOModes, m_npLocal, m_nDOModes, 1.0,
+                V.data(), m_nDOModes, m_Yi.data(), m_nDOModes,
+                0.0, Ytmp.data(), m_nDOModes);
+    Vmath::Vcopy(m_nDOModes*m_npLocal, Ytmp.data(), 1, m_Yi.data(), 1);
 
     // C of the rotated Y: C <- V^T C V
     {
         const int S = m_nDOModes;
-        std::vector<NekDouble> CV(S*S), Crot(S*S);
-        for (int a = 0; a < S; ++a)
-            for (int b = 0; b < S; ++b)
-            {
-                NekDouble s = 0.0;
-                for (int k = 0; k < S; ++k)
-                    s += m_Cij[a*S + k] * V[k*S + b];
-                CV[a*S + b] = s;
-            }
-        for (int a = 0; a < S; ++a)
-            for (int b = 0; b < S; ++b)
-            {
-                NekDouble s = 0.0;
-                for (int k = 0; k < S; ++k)
-                    s += V[k*S + a] * CV[k*S + b];
-                Crot[a*S + b] = s;
-            }
-        m_Cij = Crot;
+        std::vector<NekDouble> CV(S*S);
+        Blas::Dgemm('N', 'N', S, S, S, 1.0, V.data(), S, m_Cij.data(), S,
+                    0.0, CV.data(), S);    // CV = C V (row-major)
+        Blas::Dgemm('N', 'T', S, S, S, 1.0, CV.data(), S, V.data(), S,
+                    0.0, m_Cij.data(), S); // C = V^T CV (row-major)
     }
 
     if (m_doSchemeInited)
@@ -2905,17 +2874,19 @@ void DOVelocityCorrectionScheme::ReOrthonormalise(
         std::vector<NekDouble> G(m_nDOModes*m_nDOModes, 0.0);
         // G[j,i] = <basis[j], u_old[i]>_w; physWeights dot replaces
         // IProductWRTBase + Dot, same result when phys+coeffs consistent.
-        Array<OneD, NekDouble> wOld(nPhys);
-        for (int i = 0; i < m_nDOModes; ++i)
+        // Row j: one Dgemv per component against the old-mode matrix,
+        // whose column i for component c starts at
+        // m_DOModePhys + (i*nVel + c)*nPhys (leading dim nVel*nPhys)
+        Array<OneD, NekDouble> wNew(nPhys);
+        for (int j = 0; j < m_nDOModes; ++j)
             for (int c = 0; c < nVel; ++c)
             {
-                Vmath::Vmul(nPhys,
-                            m_DOModePhys.data() + (i*nVel + c)*nPhys, 1,
-                            m_physWeights.data(), 1, wOld.data(), 1);
-                for (int j = 0; j < m_nDOModes; ++j)
-                    G[j*m_nDOModes + i] +=
-                        Vmath::Dot(nPhys, basis[j].phys[c].data(), 1,
-                                   wOld.data(), 1);
+                Vmath::Vmul(nPhys, basis[j].phys[c].data(), 1,
+                            m_physWeights.data(), 1, wNew.data(), 1);
+                Blas::Dgemv('T', nPhys, m_nDOModes, 1.0,
+                            m_DOModePhys.data() + c*nPhys, nVel*nPhys,
+                            wNew.data(), 1, (c == 0) ? 0.0 : 1.0,
+                            G.data() + j*m_nDOModes, 1);
             }
         m_fields[m_velocity[0]]->GetComm()->GetRowComm()->AllReduce(
             G, LibUtilities::ReduceSum);
@@ -2933,22 +2904,10 @@ void DOVelocityCorrectionScheme::ReOrthonormalise(
         {
             const int S = m_nDOModes;
             std::vector<NekDouble> CG(S*S);
-            for (int a = 0; a < S; ++a)
-                for (int b = 0; b < S; ++b)
-                {
-                    NekDouble s = 0.0;
-                    for (int k = 0; k < S; ++k)
-                        s += m_Cij[a*S + k] * G[b*S + k];
-                    CG[a*S + b] = s;
-                }
-            for (int a = 0; a < S; ++a)
-                for (int b = 0; b < S; ++b)
-                {
-                    NekDouble s = 0.0;
-                    for (int k = 0; k < S; ++k)
-                        s += G[a*S + k] * CG[k*S + b];
-                    m_Cij[a*S + b] = s;
-                }
+            Blas::Dgemm('T', 'N', S, S, S, 1.0, G.data(), S, m_Cij.data(), S,
+                        0.0, CG.data(), S);    // CG = C G^T (row-major)
+            Blas::Dgemm('N', 'N', S, S, S, 1.0, CG.data(), S, G.data(), S,
+                        0.0, m_Cij.data(), S); // C = G CG (row-major)
         }
 
         // rotate pressure modes
