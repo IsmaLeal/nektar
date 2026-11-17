@@ -1593,35 +1593,29 @@ void DOVelocityCorrectionScheme::BuildYRhsTensors(NekDouble *ipKi)
     const int S       = m_nDOModes;
     const int nVel    = m_velocity.size();
     const int nPhys   = m_fields[0]->GetTotPoints();
-    const int nPC     = m_pressure->GetNcoeffs();
-    const int nPP     = m_pressure->GetTotPoints();
+
+    // grad(p_k): the gradients DOImplicitSolveBatched left in m_DOModeGradP,
+    // unless m_DOModePCoeffs no longer equals the coefficients they were
+    // computed from
+    if (m_DOModeGradPSrc.size() != m_DOModePCoeffs.size() ||
+        !std::equal(m_DOModeGradPSrc.begin(), m_DOModeGradPSrc.end(),
+                    m_DOModePCoeffs.data()))
+    {
+        ComputeDOModeGradP();
+    }
 
     Array<OneD, NekDouble> wFk(nPhys);
-    Array<OneD, Array<OneD, NekDouble>> Fk(nVel), dpk(nVel);
-    Array<OneD, NekDouble> pkPhys(nPP);
+    Array<OneD, Array<OneD, NekDouble>> Fk(nVel);
     for (int c = 0; c < nVel; ++c)
     {
-        Fk[c]  = Array<OneD, NekDouble>(nPhys);
-        dpk[c] = Array<OneD, NekDouble>(nPhys);
+        Fk[c] = Array<OneD, NekDouble>(nPhys);
     }
     for (int k = 0; k < S; ++k)
     {
         for (int c = 0; c < nVel; ++c)
-            Vmath::Vcopy(nPhys, m_modeLinRhs.data() + (k*nVel+c)*nPhys, 1,
-                         Fk[c].data(), 1);
-        Array<OneD, NekDouble> pkCoeffs = m_DOModePCoeffs + k*nPC;
-        m_pressure->BwdTrans(pkCoeffs, pkPhys);
-        if (nVel == 2)
         {
-            m_pressure->PhysDeriv(pkPhys, dpk[0], dpk[1]);
-        }
-        else
-        {
-            m_pressure->PhysDeriv(pkPhys, dpk[0], dpk[1], dpk[2]);
-        }
-        for (int c = 0; c < nVel; ++c)
-        {
-            Vmath::Vsub(nPhys, Fk[c].data(), 1, dpk[c].data(), 1,
+            Vmath::Vsub(nPhys, m_modeLinRhs.data() + (k*nVel+c)*nPhys, 1,
+                        m_DOModeGradP.data() + (k*nVel+c)*nPhys, 1,
                         Fk[c].data(), 1);
             Vmath::Vmul(nPhys, m_physWeights.data(), 1, Fk[c].data(), 1,
                         wFk.data(), 1);
@@ -1631,6 +1625,43 @@ void DOVelocityCorrectionScheme::BuildYRhsTensors(NekDouble *ipKi)
         }
     }
 
+}
+
+/**
+ * Fills m_DOModeGradP with the phys gradients of the pressure modes, one
+ * all-directions PhysDeriv each, and records in m_DOModeGradPSrc the
+ * m_DOModePCoeffs they were computed from.
+ */
+void DOVelocityCorrectionScheme::ComputeDOModeGradP()
+{
+    const int S     = m_nDOModes;
+    const int nVel  = m_velocity.size();
+    const int nPhys = m_fields[0]->GetTotPoints();
+    const int nPC   = m_pressure->GetNcoeffs();
+
+    if ((int)m_DOModeGradP.size() != S*nVel*nPhys)
+    {
+        m_DOModeGradP = Array<OneD, NekDouble>(S*nVel*nPhys);
+    }
+    Array<OneD, NekDouble> pPhysMode(m_pressure->GetTotPoints());
+    for (int i = 0; i < S; ++i)
+    {
+        Array<OneD, NekDouble> pCoeffs = m_DOModePCoeffs + i*nPC;
+        m_pressure->BwdTrans(pCoeffs, pPhysMode);
+        Array<OneD, NekDouble> g0 = m_DOModeGradP + (i*nVel + 0)*nPhys;
+        Array<OneD, NekDouble> g1 = m_DOModeGradP + (i*nVel + 1)*nPhys;
+        if (nVel == 2)
+        {
+            m_pressure->PhysDeriv(pPhysMode, g0, g1);
+        }
+        else
+        {
+            Array<OneD, NekDouble> g2 = m_DOModeGradP + (i*nVel + 2)*nPhys;
+            m_pressure->PhysDeriv(pPhysMode, g0, g1, g2);
+        }
+    }
+    m_DOModeGradPSrc.assign(m_DOModePCoeffs.data(),
+                            m_DOModePCoeffs.data() + m_DOModePCoeffs.size());
 }
 
 /**
@@ -2008,7 +2039,6 @@ void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
     const int nPhys   = m_fields[0]->GetTotPoints();
     const int nCoeffs = m_fields[0]->GetNcoeffs();
     const int nPC     = m_pressure->GetNcoeffs();
-    const int nPP     = m_pressure->GetTotPoints();
 
     auto press =
         std::dynamic_pointer_cast<MultiRegions::ContField>(m_pressure);
@@ -2059,24 +2089,8 @@ void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
                      m_DOModePCoeffs.data() + i*nPC, 1);
     }
 
-    // pressure-mode gradients, one all-directions PhysDeriv each
-    Array<OneD, NekDouble> gradPAll(S*nVel*nPhys);
-    Array<OneD, NekDouble> pPhysMode(nPP);
-    for (int i = 0; i < S; ++i)
-    {
-        m_pressure->BwdTrans(pOut[i], pPhysMode);
-        Array<OneD, NekDouble> g0 = gradPAll + (i*nVel + 0)*nPhys;
-        Array<OneD, NekDouble> g1 = gradPAll + (i*nVel + 1)*nPhys;
-        if (nVel == 2)
-        {
-            m_pressure->PhysDeriv(pPhysMode, g0, g1);
-        }
-        else
-        {
-            Array<OneD, NekDouble> g2 = gradPAll + (i*nVel + 2)*nPhys;
-            m_pressure->PhysDeriv(pPhysMode, g0, g1, g2);
-        }
-    }
+    // pressure-mode gradients, kept in m_DOModeGradP for BuildYRhsTensors
+    ComputeDOModeGradP();
 
     // S viscous Helmholtz systems per component, batched
     Array<OneD, Array<OneD, NekDouble>> vRhs(S), vOut(S);
@@ -2093,7 +2107,7 @@ void DOVelocityCorrectionScheme::DOImplicitSolveBatched(
         {
             // helmholtz_RHS = (-uhat_k/lambda + \partial_k p_i) / nu_k
             Vmath::Svtvp(nPhys, -1.0/lambda, in[i*nVel + k].data(), 1,
-                         gradPAll.data() + (i*nVel + k)*nPhys, 1,
+                         m_DOModeGradP.data() + (i*nVel + k)*nPhys, 1,
                          vRhs[i].data(), 1);
             Vmath::Smul(nPhys, 1.0/m_diffCoeff[k], vRhs[i].data(), 1,
                         vRhs[i].data(), 1);

@@ -122,6 +122,13 @@ protected:
     /// pressure modes coefficients, updated by DOImplicitSolve and needed by
     /// Yi RHS for grad(p_k).
     Array<OneD, NekDouble> m_DOModePCoeffs;
+    /// phys gradients of the pressure modes, (mode * nVel + comp) * nPhys,
+    /// and the copy of m_DOModePCoeffs they were computed from
+    /// (ComputeDOModeGradP). BuildYRhsTensors reuses the gradients only
+    /// while that copy equals m_DOModePCoeffs and recomputes them otherwise,
+    /// so a writer of m_DOModePCoeffs has nothing to invalidate.
+    Array<OneD, NekDouble> m_DOModeGradP;
+    std::vector<NekDouble> m_DOModeGradPSrc;
     /// local Yi shard, particle-major: Y_{i,p_local} =
     /// m_Yi[p_local*m_nDOModes + i], global index p = m_npOffset + p_local
     Array<OneD, NekDouble> m_Yi;
@@ -289,6 +296,8 @@ protected:
     /// u_i>; DOExplicitRhs reduces it, with ipKli, in the same AllReduce as
     /// the mode-projection terms
     void BuildYRhsTensors(NekDouble *ipKi);
+    /// m_DOModeGradP from m_DOModePCoeffs (BwdTrans + PhysDeriv per mode)
+    void ComputeDOModeGradP();
     /// per-particle Y-RHS assembly from the reduced tensors (BLAS)
     void AssembleYRhs(const NekDouble *ipKi, const NekDouble *ipKli,
                       Array<OneD, NekDouble> &rhs);
