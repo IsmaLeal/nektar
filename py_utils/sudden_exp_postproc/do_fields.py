@@ -8,14 +8,12 @@ or for the runs named:
                                                           do_<pair>_, or the whole directory name)
     python3 do_fields.py --mode 2 --t 3000 RUN            mode 2 at t = 3000 instead of mode 1 at the last instant
 
-Writes cases/se/figures/<pair>/<run>/phi_u<K>.png (phi_u<K>_t<t>.png for an instant other than the last) and the
-.cmd next to it. The mode is taken at one of the instants where measures.h5 keeps the modes on the whole plane
+Writes cases/se/figures/<pair>/<run>/phi_u<K>.png (phi_u<K>_t<t>.png for an instant other than the last). The mode is taken at one of the instants where measures.h5 keeps the modes on the whole plane
 (grid/t); the axes below the channels hold <u_K, phi>^2 and <u_K - phi, u_K - phi>^2 at those same instants,
 computed on the plane (legacy.ip, <phi, phi> = 1).
 """
 import argparse
 import os
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -71,9 +69,6 @@ def main():
             r = subprocess.run([MANIM_PYTHON, str(STILL), prefix, "--out", str(out)], capture_output=True, text=True)
             if r.returncode:
                 sys.exit(f"{run.name}: the drawing failed\n{r.stdout[-3000:]}{r.stderr[-3000:]}")
-        cmd = ["python3", str(Path(__file__).resolve()), run.name, "--pair", run.parent.name, "--mode", str(args.mode)]
-        cmd += ["--t", f"{args.t:g}"] if args.t is not None else []
-        out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{shlex.join(cmd)}\n")
         print(out)
 
 

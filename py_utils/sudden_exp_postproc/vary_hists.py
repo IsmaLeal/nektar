@@ -10,15 +10,12 @@ never a line of their own. The figure itself is draw_hist.py's.
     python3 vary_hists.py --line vary_S_Np1000_eps1e-4 --q A
                                                      one line, one quantity
 
-Writes cases/se/figures/<pair>/vary_<p>_<the rest>/hist_<q>.png and the .cmd next to it:
+Writes cases/se/figures/<pair>/vary_<p>_<the rest>/hist_<q>.png:
 vary_S_Np1000_eps1e-4/hist_A.png = S varies, Np 1000 and eps 1e-4 fixed. The runs are those with their
 measures.h5 under cases/se/runs (se.runs): the absTol runs, in cerrado/, are not drawn.
 """
 import argparse
-import os
-import shlex
 from collections import defaultdict
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -81,8 +78,6 @@ def main():
                 draw_hist.draw(ax, curves, q=q)
                 out = save(fig, se.FIGS / pair.name / name / f"hist_{q}.png", dpi=draw_hist.DPI)
                 plt.close(fig)
-                cmd = ["python3", str(Path(__file__).resolve()), "--pair", pair.name, "--line", name, "--q", q]
-                out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{shlex.join(cmd)}\n")
                 print(f"  {out}")
 
 

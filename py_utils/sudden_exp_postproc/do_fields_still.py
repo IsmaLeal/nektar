@@ -10,18 +10,15 @@ extract_lib.py; <u_K - phi, u_K - phi> = <u_K, u_K> - 2 <u_K, phi> + <phi, phi>.
 
 do_fields.py writes the data needed by this script and calls it: python3 do_fields.py [RUN ...].
 
-Run with the python of the divulg venv (manim + classic_isma); the .cmd next to the image holds the command line.
+Run with the python of the divulg venv (manim + classic_isma).
 
 By hand, on data written by do_fields.data():
     python3 do_fields_still.py /tmp/data \
         --out cases/se/figures/Re100_sig0.0144/do_Re100_sig0.0144_S6_Np1000_seed45_eps0.0001/phi_u1.png
 """
 import argparse
-import os
 import re
-import shlex
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -31,7 +28,7 @@ from channel import colour_bar, field_image, steps, walls
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("data", help="prefix of the .npz written by do_fields.data()")
-ap.add_argument("--out", type=Path, required=True, help="the image (.png); the .cmd goes next to it")
+ap.add_argument("--out", type=Path, required=True, help="the image (.png)")
 args = ap.parse_args()
 
 d = np.load(args.data + ".npz")
@@ -120,4 +117,3 @@ with tempfile.TemporaryDirectory() as media, tempconfig({"quality": "high_qualit
     scene = DoFields()
     scene.render()
     shutil.move(scene.renderer.file_writer.image_file_path, args.out)
-args.out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{sys.executable} {shlex.join(sys.argv)}\n")

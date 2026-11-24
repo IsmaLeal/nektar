@@ -136,8 +136,7 @@ class ClassicIsmaPlot(Scene):
         self.add(colour_bar(F_MAX, F_MAX, 3.4, centre, ((r'0.4', F_MAX), (r'0', 0.0), (r'-0.4', -F_MAX))))
 
 
-with tempfile.TemporaryDirectory() as media, tempconfig({'quality': 'high_quality',
-                                                         'media_dir': media, 'save_last_frame': True,
+with tempfile.TemporaryDirectory() as media, tempconfig({'media_dir': media, 'save_last_frame': True,
                                                          'pixel_width': 1600, 'pixel_height': 1900,
                                                          'frame_width': 16.0, 'frame_height': 19.0}):
     scene = ClassicIsmaPlot()

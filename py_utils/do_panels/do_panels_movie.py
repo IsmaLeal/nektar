@@ -11,17 +11,14 @@ symmetric.
 
 render_do_panels.py writes the data needed by this script and calls it.
 
-Run with the python of the divulg venv (manim + classic_isma); the .cmd next to the movie holds the command line.
+Run with the python of the divulg venv (manim + classic_isma).
 
 Example (the preview; --quality high for the final render):
     python3 do_panels_movie.py RUN/output/py_utils_results/do_panels_data \
         --out RUN/output/py_utils_results/do_panels_u.mp4
 """
 import argparse
-import os
-import shlex
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -30,7 +27,7 @@ from classic_isma import *
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("data", help="prefix written by render_do_panels.py (its data step)")
-ap.add_argument("--out", type=Path, required=True, help="the movie (.mp4); the .cmd goes next to it")
+ap.add_argument("--out", type=Path, required=True, help="the movie (.mp4)")
 ap.add_argument("--seconds", type=float, default=None, help="video seconds for the whole run (default: one per time unit)")
 ap.add_argument("--quality", default="low", choices=["low", "high"],
                 help="low: the preview, 854 by 480 at 15 frames per second (default); high: 1920 by 1080 at 60")
@@ -209,4 +206,3 @@ with tempfile.TemporaryDirectory() as media, tempconfig({"quality": args.quality
     scene = DOPanels()
     scene.render()
     shutil.move(scene.renderer.file_writer.movie_file_path, args.out)
-args.out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{sys.executable} {shlex.join(sys.argv)}\n")

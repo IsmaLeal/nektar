@@ -16,8 +16,11 @@ Sections:
   rules        C, M_WELL, a_fp(Re), dl_fp(Re): the thresholds of every transition count.
   load         load(f): every dataset of a measures file in a dict.
   series       dns(run), do_all(run), do_one(run, p), series(run, q, p):
-               A, M, dL, Y1 against time.
+               A, M, dL against time, and Y<i>, the coordinate on DO mode i (Y1, Y7...);
+               mode_of(q): the i of "Y<i>".
   crossings    crossings(t, X, h): the hysteresis rule of every transition count.
+  modes        mode_overlaps(run): how alike the DO modes of one kept instant and of the next are;
+               mode_kinds(run): from it, which modes hold along the run and which flip sign or mix with others.
 
 Examples:
 
@@ -94,10 +97,10 @@ def _casefile_eps(run):
 SYM = dict(Re=r'\mathrm{Re}', sig=r'\sigma', S='S', Np='N_p')
 
 
-def label(run):
+def label(run, seed=True):
     p = params(run)
     keys = ('Re', 'sig', 'S', 'Np')[:2 if p['kind'] == 'dns' else 4]
-    return p['kind'].upper() + ' ' + ', '.join(f'${SYM[k]} = {p[k]}$' for k in keys) + f' (seed {p["seed"]})'
+    return p['kind'].upper() + ' ' + ', '.join(f'${SYM[k]} = {p[k]}$' for k in keys) + (f' (seed {p["seed"]})' if seed else '')
 
 
 def eps_str(eps):
@@ -218,20 +221,32 @@ def load(f, big=1e8):
 # ---------------------------------------------------------------- series
 @functools.lru_cache(maxsize=None)
 def dns(run):
-    """t, M, A, dL of a DNS, each (T,): particle 0 of its measures file."""
+    """t, M, A, dL of a DNS, each (T,): particle 0 of its measures file; a run stopped before its final time
+    is cut at its last written time (the rows after it are zeros)."""
     with h5py.File(h5(run), 'r') as h:
         if 'header' not in h:
             return legacy.dns(h)
-        return dict(t=h['t'][:], M=h['M_p'][:, 0], A=h['A_p'][:, 0], dL=h['dL_p'][:, 0])
+        t = h["t"][:]
+        n = np.argmax(t) + 1
+        return dict(t=t[:n], M=h["M_p"][:n, 0], A=h["A_p"][:n, 0], dL=h["dL_p"][:n, 0])
 
 
 @functools.lru_cache(maxsize=None)
 def do_all(run):
-    """t (T,) and the per-particle M, A, dL, Y1, each (T, Np)."""
+    """t (T,) and the per-particle M, A, dL, Y1, each (T, Np). A run before the filter: legacy.do_all computes
+    them from the planes file the first time and campos/series.h5 keeps them for the next."""
+    cache = Path(run) / 'campos/series.h5'
     with h5py.File(h5(run), 'r') as h:
-        if 'header' not in h:
-            return legacy.do_all(h)
-        return dict(t=h['t'][:], M=h['M_p'][:], A=h['A_p'][:], dL=h['dL_p'][:], Y1=h['Y_p'][:, :, 0])
+        if 'header' in h:
+            return dict(t=h['t'][:], M=h['M_p'][:], A=h['A_p'][:], dL=h['dL_p'][:], Y1=h['Y_p'][:, :, 0])
+        if not cache.exists():
+            d = legacy.do_all(h)
+            with h5py.File(cache, 'w') as c:
+                for k, v in d.items():
+                    c.create_dataset(k, data=v)
+            return d
+    with h5py.File(cache, 'r') as c:
+        return {k: c[k][:] for k in ('t', 'M', 'A', 'dL', 'Y1')}
 
 
 @functools.lru_cache(maxsize=None)
@@ -243,10 +258,30 @@ def do_one(run, p):
         return dict(t=h['t'][:], M=h['M_p'][:, p], A=h['A_p'][:, p], dL=h['dL_p'][:, p], Y1=h['Y_p'][:, p, 0])
 
 
+def mode_of(q):
+    """The mode i of the quantity "Y<i>" ("Y7" -> 7), None for any other quantity."""
+    m = re.fullmatch(r"Y(\d+)", q)
+    return int(m[1]) if m else None
+
+
+@functools.lru_cache(maxsize=None)
+def do_Y(run, i, p=None):
+    """t (T,) and Y_i, the coordinate on DO mode i (from 1), along a DO run: (T, Np), or (T,) of particle p.
+    Only that mode is read. A run before the filter keeps Y1 alone."""
+    with h5py.File(h5(run), "r") as h:
+        assert "header" in h, f"{Path(run).name}: a run before the filter, it keeps Y1 alone"
+        assert 1 <= i <= h["Y_p"].shape[2], f"{Path(run).name}: no Y{i} here (Y1 to Y{h['Y_p'].shape[2]})"
+        return h["t"][:], h["Y_p"][:, :, i - 1] if p is None else h["Y_p"][:, p, i - 1]
+
+
 def series(run, q, p=None):
-    """t (T,) and the quantity q of one run, (T, n): n = 1 for a DNS and for particle p of a DO run, n = Np for every particle."""
+    """t (T,) and the quantity q of one run, (T, n): n = 1 for a DNS and for particle p of a DO run, n = Np for every particle.
+    q: M, A, dL, and for a DO run Y<i>, any mode i from 1 (Y1, Y7...)."""
     kind = params(run)['kind']
     assert kind == 'do' or p is None, f'{Path(run).name}: @{p} on a DNS'
+    if kind == "do" and (mode_of(q) or 1) > 1:               # Y1 below: a run before the filter has it too
+        t, Y = do_Y(run, mode_of(q), p)
+        return t, Y.reshape(len(t), -1)
     if kind == 'dns':
         d = dns(run)
     elif p is not None:
@@ -255,6 +290,47 @@ def series(run, q, p=None):
         d = do_all(run)
     assert q in d, f'{Path(run).name}: no {q} here (has {", ".join(k for k in d if k != "t")})'
     return d['t'], d[q].reshape(len(d['t']), -1)
+
+
+# ---------------------------------------------------------------- modes in time
+KEEP = 0.9          # a mode holds from one kept instant to the next: its cosine with itself there is above KEEP (mode_kinds)
+
+
+@functools.lru_cache(maxsize=None)
+def mode_overlaps(run):
+    """t (n,), the instants at which a DO run keeps its modes on the plane, and O (n - 1, S, S): O[k, i, j] the
+    cosine between mode i + 1 at t[k] and mode j + 1 at t[k + 1], over u and v on the plane's grid (the sum of the
+    products over the grid points, each mode divided by its own norm there). 1: the same field; -1: the same
+    with the sign changed; 0: orthogonal. One instant read at a time."""
+    with h5py.File(planes(run), "r") as h:
+        t = h["grid/t"][:]
+        S = h["grid/mode_u"].shape[1]
+        O, before = np.zeros((len(t) - 1, S, S)), None
+        for k in range(len(t)):
+            now = np.concatenate([h["grid/mode_u"][k].reshape(S, -1), h["grid/mode_v"][k].reshape(S, -1)], axis=1).astype(float)
+            now /= np.linalg.norm(now, axis=1)[:, None]
+            if before is not None:
+                O[k - 1] = before @ now.T
+            before = now
+    return t, O
+
+
+def mode_kinds(run, keep=KEEP):
+    """What every DO mode does from each kept instant to the next (mode_overlaps), counted along the run. For mode
+    i + 1 at step k, c = O[k, i, i]: it holds if c >= keep, flips (the same field, the sign changed) if c <= -keep,
+    mixes with other modes otherwise. A dict of arrays (S,): "holds", "flips", "mixes", the numbers of steps of
+    each (they add to n - 1), and "partner", the mode (from 1) it is most often nearest to, in |cosine|, on the
+    steps it mixes (0: it never mixes). A flip changes the sign of that mode's Y at the same instant."""
+    t, O = mode_overlaps(run)
+    S = O.shape[1]
+    own = O[:, np.arange(S), np.arange(S)]                        # (n - 1, S)
+    holds, flips = own >= keep, own <= -keep
+    mixes = ~holds & ~flips
+    other = np.abs(O).copy()
+    other[:, np.arange(S), np.arange(S)] = 0
+    nearest = other.argmax(axis=2)                               # (n - 1, S): the other mode nearest at each step
+    partner = np.array([np.bincount(nearest[mixes[:, i], i], minlength=S).argmax() + 1 if mixes[:, i].any() else 0 for i in range(S)])
+    return {"holds": holds.sum(axis=0), "flips": flips.sum(axis=0), "mixes": mixes.sum(axis=0), "partner": partner}
 
 
 # ---------------------------------------------------------------- crossings

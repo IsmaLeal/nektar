@@ -64,7 +64,7 @@ d_do, p_do = episodes([do])
 class ClassicIsmaScene(Scene):
     def construct(self):
         self.add(grid())
-        ax = MyAxes([0, 3.5], [0, 2], origin=[-4.5, -2.8, 0], x_length=9, y_length=5, log='x')
+        ax = MyAxes([1, 10 ** 3.5], [0, 2], origin=[-4.5, -2.8, 0], x_length=9, y_length=5, log='x')
         self.add(ax, decades(ax, 'x', size=24, minor=True))
         for v in (0.5, 1, 1.5, 2):
             self.add(ax.y_axis.get_tick(v), formula(f'{v:g}', size=24).next_to(ax.c2p(1, v), LEFT, buff=0.12))
@@ -73,11 +73,10 @@ class ClassicIsmaScene(Scene):
         self.add(*[dot(ax.c2p(d, p), radius=0.02, colour=SALVIA) for d, p in zip(d_dns, p_dns)])
         self.add(label('residence time', size=28).next_to(ax.x_axis, DOWN, buff=0.7),
                  formula(r'\max |A| / A_{fp}', size=28).rotate(PI / 2).next_to(ax.y_axis, LEFT, buff=0.6),
-                 label(f'{se.label(dns[0])}, {len(dns)} runs, {d_dns.size} residences', size=24, colour=SALVIA).move_to(ax.c2p(1.3, 2.22), aligned_edge=UL),
+                 label(f'{se.label(dns[0], seed=False)}, {len(dns)} runs, {d_dns.size} residences', size=24, colour=SALVIA).move_to(ax.c2p(1.3, 2.22), aligned_edge=UL),
                  label(f'{se.label(do)}, {d_do.size} residences', size=24, colour=CORAL).move_to(ax.c2p(1.3, 2.4), aligned_edge=UL))
 
-with tempfile.TemporaryDirectory() as media, tempconfig({'quality': 'high_quality',
-                                                         'media_dir': media,
+with tempfile.TemporaryDirectory() as media, tempconfig({'media_dir': media,
                                                          'save_last_frame': True,
                                                          'pixel_width': 1800, 'pixel_height': 1200,
                                                          'frame_width': 12, 'frame_height': 8}):

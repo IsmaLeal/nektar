@@ -6,17 +6,14 @@
 
 dudy_wall_data.py writes the data needed by this script.
 
-Run with the python of the divulg venv (manim + classic_isma); the .cmd next to the movie holds the command line.
+Run with the python of the divulg venv (manim + classic_isma).
 
 Example:
     python3 dudy_wall_movie.py /tmp/dudy_Re100_sig0.0144_dns_seed45 \
         --out cases/se/figures/Re100_sig0.0144/dns_Re100_sig0.0144_seed45/dudy_wall.mp4
 """
 import argparse
-import os
-import shlex
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -26,7 +23,7 @@ from channel import colour_bar, colours, field_image, steps, walls
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("data", help="prefix written by dudy_wall_data.py (--out there)")
-ap.add_argument("--out", type=Path, required=True, help="the movie (.mp4); the .cmd goes next to it")
+ap.add_argument("--out", type=Path, required=True, help="the movie (.mp4)")
 ap.add_argument("--seconds", type=float, default=60, help="video seconds for the whole run")
 args = ap.parse_args()
 
@@ -138,4 +135,3 @@ with tempfile.TemporaryDirectory() as media, tempconfig({"quality": "high_qualit
     scene = DudyWall()
     scene.render()
     shutil.move(scene.renderer.file_writer.movie_file_path, args.out)
-args.out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{sys.executable} {shlex.join(sys.argv)}\n")

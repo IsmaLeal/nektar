@@ -1,4 +1,4 @@
-"""A, M, Delta L or Y_1 against time, one line per run: a DNS in gray,
+"""A, M, Delta L or Y_i against time, one line per run: a DNS in gray,
 particle P of a DO run (RUN@P) in blue (panel.py --panel trace).
 
 Made for a DNS twin against the DO particle it copies: a twin DNS starts from
@@ -8,8 +8,8 @@ lives in mean + S modes. eps enters the DO dynamics, not the initial
 condition, so one twin is compared with the eps 1e-4 and the eps 1e-8 DO runs
 of the same (S, Np).
 
-One panel per quantity (q=A, M, dL, Y1): DNS in gray, the DO runs in blue in
-the order given (first solid, second dashed); a DNS has no Y_1.
+One panel per quantity (q=A, M, dL, Y<i>: Y1, Y7...): DNS in gray, the DO runs in blue in
+the order given (first solid, second dashed); a DNS has no Y_i.
 
 Printed: the t = 0 agreement of the quantity and, for A, the first time at
 which |A_dns - A_p| exceeds 0.05 and 0.2 (DO sampled at the DNS times).
@@ -30,7 +30,7 @@ RC = {"font.family": "serif", "mathtext.fontset": "cm", "font.size": 9}
 SIZE, DPI = (6.5, 1.75), 200                # size of one panel, dpi of the png
 
 STYLE = [('-', 'o', 'circles'), ('--', 's', 'squares')]     # line, marker of the DNS projection: DO runs in the order given
-YLABEL = {'A': '$A$', 'M': '$M$', 'dL': r'$\Delta L$', 'Y1': '$Y_1$'}
+YLABEL = {'A': '$A$', 'M': '$M$', 'dL': r'$\Delta L$'}
 BLUE, GRAY = '#0072B2', '0.45'
 
 
@@ -49,7 +49,7 @@ def end_labels(ax, items, sep=0.10):
 
 def draw(ax, curves, q='A'):
     """curves: [([run directory], particle or None), ...] of one pair (se.find)."""
-    assert q in YLABEL, f'q={q}: one of {", ".join(YLABEL)}'
+    assert q in YLABEL or se.mode_of(q), f'q={q}: one of {", ".join(YLABEL)}, or Y<i>'
     assert all(len(runs) == 1 for runs, _ in curves), 'trace: one run per line, nothing pooled'
     dns = [runs[0] for runs, _ in curves if se.params(runs[0])['kind'] == 'dns']
     do = [(runs[0], p) for runs, p in curves if se.params(runs[0])['kind'] == 'do']
@@ -57,7 +57,7 @@ def draw(ax, curves, q='A'):
     assert len(do) <= len(STYLE), f'trace: at most {len(STYLE)} DO runs in a panel (STYLE)'
     fixed, vary = se.fixed_and_varied(curves)
     labels, names = [], []
-    if q != 'Y1':
+    if not se.mode_of(q):
         for run in dns:
             td, x = se.series(run, q)
             ax.plot(td, x[:, 0], color=GRAY, lw=0.8)
@@ -71,7 +71,7 @@ def draw(ax, curves, q='A'):
         ax.plot(t, x, color=BLUE, lw=0.8, ls=ls)
         labels.append((x[-1], name, BLUE))
         print(f'  {run.name}@{p}: t in [{t[0]:g}, {t[-1]:g}], {t.size} rows, NaN in {q}: {int(np.isnan(x).sum())}')
-        for d in (dns if q != 'Y1' else []):
+        for d in ([] if se.mode_of(q) else dns):
             td, xd = se.series(d, q); xd = xd[:, 0]; x0 = xd[0]
             print(f'   t=0 {q:>2s}: DNS {x0:+.6f}  DO {x[0]:+.6f}  diff {x0-x[0]:+.2e}')
             if q == 'A':
@@ -82,7 +82,7 @@ def draw(ax, curves, q='A'):
                 for thr in (0.05, 0.2):
                     hit = np.flatnonzero(dd > thr)
                     print(f'   t* |A_dns - A_{p}| > {thr}: ' + (f't = {td[ok][hit[0]]:g}' if hit.size else f'never (t <= {td[ok][-1]:g})'))
-    ax.set_ylabel(YLABEL[q]); ax.set_xlabel('$t$')
+    ax.set_ylabel(YLABEL[q] if q in YLABEL else f"$Y_{{{se.mode_of(q)}}}$"); ax.set_xlabel('$t$')
     ax.axhline(0, color='0.8', lw=0.4)
     tx = se.dns(dns[0])['t'] if dns else se.do_one(*do[0])['t']        # the time span of the DNS when there is one
     ax.set_xlim(tx[0], tx[-1])

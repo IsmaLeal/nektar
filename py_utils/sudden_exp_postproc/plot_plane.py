@@ -10,8 +10,7 @@ r"""Plot fields stored on the 901 x 121 extraction plane of se.py / extract_lib.
 Style copied from candidacy_figs/fig_se_states.py: imshow on the plane, the
 inlet walls (x < 0, |y| > 0.5) in grey, one colour scale shared by every
 panel, white at zero (the blue range is spent on the actual negative values,
-so a field of one sign still shows its weak backflow). Writes the figure and
-a .cmd file with the command line next to it (figsave.py).
+so a field of one sign still shows its weak backflow). Writes the figure (figsave.py).
 
 Window: every field figure under cases/se/figures/ shows the same x range,
 XMIN..XMAX = -5..15 (the whole inlet channel and the region where phi, the

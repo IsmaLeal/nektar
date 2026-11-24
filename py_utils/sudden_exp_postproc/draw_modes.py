@@ -8,7 +8,7 @@ plot_plane.py and svd.py draw with it too.
     comp=u|v   component (default u)
     t=T        instant, the stored one nearest to T (default the last)
 
-Run as a file for every mode of one run, one panel each (it calls panel.py, which writes the .cmd):
+Run as a file for every mode of one run, one panel each (it calls panel.py):
 
     python3 draw_modes.py S6_Np1000_seed45 [--pair Re100_sig0.0144] [--comp u] [--t T] [--modes N] \
         --out cases/se/figures/Re100_sig0.0144/do_Re100_sig0.0144_S6_Np1000_seed45/modes_u.pdf

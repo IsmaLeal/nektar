@@ -12,7 +12,11 @@ computed as the python extraction of 2026-09 did:
     M   = sgn v(2, 0) sqrt(int v^2 dx) on the centreline (Ducimetiere Eq. 25), stored for a DNS (M_grid),
           rebuilt for a DO particle from v_axis_mean + Y . v_axis_modes
     A   = <u, phi>, stored for a DNS, A0 + Y . Ai for a DO particle
-    dL  = L_upper - L_lower, L = x of the last column with u < 0 on the row |y| = 1.475 (u_wall rows)
+    dL  = L_upper - L_lower on the rows |y| = 1.475 (u_wall rows). A DNS (since 2026-11-08) takes L by the rule of
+          the DOMeasures filter (FilterDOMeasures::Reattachment), so that its dL is measured like a DO particle's:
+          skip the first stretch with u >= 0 (the corner eddy), L = the end of the first stretch with u < 0, the
+          zero of u interpolated between the last negative column and the next; the dL dataset stored in grid.h5
+          (x of the last column with u < 0) is not read. A DO run before the filter keeps that last-column rule.
     Y_1 = yi[:, :, 0]
 
 FieldConvert on the archives themselves, on this laptop (FIELDCONVERT, fc_env, interp, load_dat, yi_from_fld,
@@ -75,8 +79,23 @@ def reattachment(u_wall_row):
     return XW[XW.size - 1 - int(np.argmax(neg[::-1]))]
 
 
+def first_bubble_end(rows):
+    """The filter's rule on near-wall rows (..., 800): skip the first stretch with u >= 0, return the x where the first
+    stretch with u < 0 ends, u interpolated linearly between its last column and the next; no backflow, or a stretch
+    reaching the last column -> x = 40."""
+    neg = rows < 0
+    k0 = np.argmax(neg, axis=-1)                                           # first column with u < 0 (0 when none)
+    after = ~neg & (np.arange(rows.shape[-1]) >= k0[..., None])            # columns with u >= 0 from it on
+    ok = neg.any(-1) & after.any(-1)
+    k = np.where(ok, np.argmax(after, axis=-1), 1)                         # u[k - 1] < 0 <= u[k]
+    u0 = np.take_along_axis(rows, (k - 1)[..., None], -1)[..., 0]
+    u1 = np.take_along_axis(rows, k[..., None], -1)[..., 0]
+    return np.where(ok, XW[k - 1] + (XW[k] - XW[k - 1]) * u0 / (u0 - u1), XW[-1])
+
+
 def dns(h):
-    return dict(t=h['t'][:], M=h['M_grid'][:], A=h['A'][:], dL=h['dL'][:])
+    uw = h['u_wall'][:]                                                    # (T, 2, 800): lower wall, upper wall
+    return dict(t=h['t'][:], M=h['M_grid'][:], A=h['A'][:], dL=first_bubble_end(uw[:, 1]) - first_bubble_end(uw[:, 0]))
 
 
 def do_all(h, block=50):

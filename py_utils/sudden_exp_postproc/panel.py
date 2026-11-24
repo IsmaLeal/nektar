@@ -5,9 +5,9 @@ axis, a plot kind followed by its options (key=value) and the runs drawn in it.
     --panel KIND [key=value ...] RUN [RUN ...]
 
 Kinds, one file each (draw_<kind>.py draws its runs into the axis it is handed):
-    hist    histogram of q=M, A, absM, escape_A, escape_M                 draw_hist.py
+    hist    histogram of q=M, A, absM, Y<i>, escape_A, escape_M           draw_hist.py
     cross   A(t) of one series with the crossings marked, tlim=T0:T1      draw_cross.py
-    trace   q=A, M, dL, Y1 against time, a DNS and DO particles           draw_trace.py
+    trace   q=A, M, dL, Y<i> against time, a DNS and DO particles         draw_trace.py
     modes   one DO mode u_k or v_k of one run on the plane, k=K comp=u t=T   draw_modes.py
 
 Runs (se.py): a directory name of the pair or the part after
@@ -19,8 +19,7 @@ another pair than --pair.
 Panels fill a grid row by row (--ncols, default one column). The figure takes
 the fonts, the panel size and the dpi of the kind of its first panel. In a
 column, an x label equal to that of the panel below and a title equal to that
-of the panel above are written once. Writes the figure and a .cmd file with
-the command line next to it (figsave.py).
+of the panel above are written once. Writes the figure (figsave.py).
 
 Examples:
   python3 panel.py --panel hist q=A 'seed??' S6_Np1000_seed45 S8_Np1000_seed45 S12_Np1000_seed45 \

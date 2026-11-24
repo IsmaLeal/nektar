@@ -6,12 +6,13 @@ Rows S, columns Np; cells show DNS and one DO curve per eps (with several forcin
 
 Uses draw_hist.py.
 
-    python3 grid_hists.py                       q = M, A, Y1, dL and their escape times; S 8 12 16; Np 1000 2000 5000;
+    python3 grid_hists.py                       q = M, A, Y1, dL and their escape times; S 2 6 8 10 12 16; Np 100 500 1000 2000 5000;
                                                 eps 1e-4 1e-8 (Y1 is the DO's alone: no DNS curve)
+    python3 grid_hists.py --q Y7 --S 8 12 16    any Y<i>, the coordinate on DO mode i: every S given needs S >= i
     python3 grid_hists.py --q M --S 8 12 --Np 1000 5000 --eps 0.0001 --out grid.png
     python3 grid_hists.py --q M --redraw           draws hist_M.npz again, the h5 files unread (seconds, not minutes)
 
-Writes cases/se/figures/<pair>/vary_S_Np_eps/hist_<q>.png (or --out, one q), the .cmd next to it and the histograms
+Writes cases/se/figures/<pair>/vary_S_Np_eps/hist_<q>.png (or --out, one q) and the histograms
 themselves in hist_<q>.npz (edges and densities of every curve, what the drawing reads).
 
 Two interpreters: this script reads the h5 files (system python), the drawing runs in the divulg venv (manim, no
@@ -19,7 +20,6 @@ h5py), MANIM_PYTHON overrides its path. The .npz is what is handed from one to t
 """
 import argparse
 import os
-import shlex
 import subprocess
 import sys
 from collections import defaultdict
@@ -37,6 +37,13 @@ MANIM_PYTHON = os.environ.get("MANIM_PYTHON", sys.executable)
 STILL = HERE / "grid_hists_still.py"
 
 
+def quantity(q):
+    """--q: one of QS, or Y<i>, any DO mode i"""
+    if q not in QS and not se.mode_of(q):
+        raise argparse.ArgumentTypeError(f"{q}: one of {', '.join(QS)}, or Y<i>")
+    return q
+
+
 def pooled(runs, q, h):
     """The samples of q of several runs, every particle and time pooled (draw_hist.samples)."""
     return np.concatenate([draw_hist.samples(*se.series(r, q.replace("escape_", "")), q, h) for r in runs])
@@ -45,10 +52,10 @@ def pooled(runs, q, h):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pair", default="Re100_sig0.0144")
-    ap.add_argument("--S", type=int, nargs="+", default=[8, 12, 16], help="rows")
-    ap.add_argument("--Np", type=int, nargs="+", default=[1000, 2000, 5000], help="columns")
+    ap.add_argument("--S", type=int, nargs="+", default=[2, 6, 8, 10, 12, 16], help="rows")
+    ap.add_argument("--Np", type=int, nargs="+", default=[100, 500, 1000, 2000, 5000], help="columns")
     ap.add_argument("--eps", type=float, nargs="+", default=[1e-6], help="one DO curve per eps in every cell")
-    ap.add_argument("--q", nargs="+", default=list(QS), choices=QS)
+    ap.add_argument("--q", nargs="+", default=list(QS), type=quantity, help="of QS, or Y<i>")
     ap.add_argument("--out", type=Path, help="figure path (one --q); default <pair>/vary_S_Np_eps/hist_<q>.png")
     ap.add_argument("--redraw", action="store_true", help="draw the saved hist_<q>.npz again, the h5 files unread")
     ap.add_argument("--logy", action="store_true", help="y axis in log10")
@@ -71,11 +78,11 @@ def main():
         if args.redraw:
             assert data.exists(), f"{data}: no saved histograms, run without --redraw"
             draw(q, data, out, args.logy)
-            cmd_file(args, pair, q, out)
+            print(f"Saved: {out}")
             continue
         h = draw_hist.threshold(q, RE)
         bins = draw_hist.escape_bins if q.startswith("escape") else draw_hist.bins
-        if q.endswith("Y1"):                                       # a DNS has no Y_1
+        if se.mode_of(q.replace("escape_", "")):                   # a DNS has no Y_i
             dns_dens, dns_edges = np.zeros(0), np.zeros(0)
         else:
             dns_dens, dns_edges = np.histogram(pooled(dns, q, h), bins=bins, density=True)
@@ -92,22 +99,13 @@ def main():
                  S=args.S, Np=args.Np, eps=args.eps, dns_edges=dns_edges, dns_dens=dns_dens,
                  do_edges=do_edges, do_dens=do_dens)
         draw(q, data, out, args.logy)
-        cmd_file(args, pair, q, out)
-
-
+        print(f"Saved: {out}")
 def draw(q, data, out, logy):
     """grid_hists_still.py on the saved histograms, in the manim venv"""
     r = subprocess.run([MANIM_PYTHON, str(STILL), str(data.with_suffix("")), "--out", str(out)] + (["--logy"] if logy else []), capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"hist_{q}: the drawing failed\n{r.stdout[-3000:]}{r.stderr[-3000:]}")
 
-
-def cmd_file(args, pair, q, out):
-    """the .cmd next to the figure: the command that makes it from the runs (no --redraw)"""
-    cmd = ["python3", str(Path(__file__).resolve()), "--pair", pair.name, "--q", q, "--S", *map(str, args.S),
-           "--Np", *map(str, args.Np), "--eps", *(se.eps_str(e) for e in args.eps)] + (["--logy"] if args.logy else []) + (["--out", str(out)] if args.out else [])
-    out.with_suffix(".cmd").write_text(f"cd {os.getcwd()}\n{shlex.join(cmd)}\n")
-    print(f"Saved: {out}")
 
 
 if __name__ == "__main__":

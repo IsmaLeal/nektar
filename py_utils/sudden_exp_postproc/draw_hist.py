@@ -1,8 +1,9 @@
 """Histogram of one quantity, one curve per run (panel.py --panel hist).
 
-Quantities (q=): M (Ducimetiere, centreline v), A = <u, phi>, absM, Y1 (the
-coordinate on DO mode 1, DO runs only), dL (bubble length upper - lower, the
-reattachment rule of extract_lib), and the escape times (dwell between two
+Quantities (q=): M (Ducimetiere, centreline v), A = <u, phi>, absM, Y<i> (the
+coordinate on DO mode i, DO runs only: Y1, Y7...), dL (bubble length upper - lower, the
+reattachment rule of the DOMeasures filter: the DO's from its du/dn, a DNS's
+from its near-wall rows, legacy.first_bubble_end), and the escape times (dwell between two
 consecutive crossings) escape_A on A (trigger +-0.5 A_fp), escape_M on M
 (campaign rule, +-c m), escape_Y1 (+-0.5 A_fp, as A: mode 1 is phi to 2%) and
 escape_dL (+-0.5 dL_fp). A DNS curve pools the
@@ -61,7 +62,7 @@ def samples(t, X, q, h):
 # ---------------------------------------------------------------- one panel
 def draw(ax, curves, q='M'):
     """curves: [(run directories pooled into one curve, particle or None), ...] of one pair (se.find)."""
-    assert q in XLABEL, f'q={q}: one of {", ".join(XLABEL)}'
+    assert q in XLABEL or se.mode_of(q), f'q={q}: one of {", ".join(XLABEL)}, or Y<i>'
     P = [[se.params(r) for r in runs] for runs, _ in curves]
     RE, SIG = P[0][0]['Re'], P[0][0]['sig']
     assert q != 'escape_M' or RE == 100, 'M_WELL is the Re 100 well level (sweep_rates.py has the other Re)'
@@ -74,8 +75,7 @@ def draw(ax, curves, q='M'):
         rd = [se.series(r, q.replace('escape_', '').replace('abs', ''), p) for r in runs]   # the series behind q
         x = np.concatenate([samples(t, X, q, h) for t, X in rd])
         if pr[0]['kind'] == 'dns':
-            seeds = [r.name.split('_seed')[1] for r in runs]
-            label = f'DNS, seeds {", ".join(seeds)} ({len(x)} samples)'
+            label = f"DNS ({len(x)} samples)"
             kw = dict(lw=1.6, color=next(blue, None) or next(colors))        # a second DNS curve takes the next colour
         else:
             assert len({(a['S'], a['Np'], a['eps']) for a in pr}) == 1, 'one DO curve pools the forcing seeds of one (S, Np, eps)'
@@ -87,7 +87,7 @@ def draw(ax, curves, q='M'):
             kw = dict(lw=1.1, color=next(colors))
         ax.hist(x, bins=escape_bins if q.startswith('escape') else bins, density=True, histtype='step', label=label, **kw)
         print(f'  {label}')
-    ax.set_xlabel(XLABEL[q].format(h)); ax.set_ylabel('density')
+    ax.set_xlabel(XLABEL[q].format(h) if q in XLABEL else f"$Y_{{{se.mode_of(q)}}}$"); ax.set_ylabel('density')
     what = [f'{k} = ' + (se.eps_str(v) if k == 'eps' else f'{v:g}') for k, v in fixed.items()] + [f'{k} varied' for k in vary]
     ax.set_title(f'Re {RE}, sigma {SIG}' + ('; ' + ', '.join(what) if what else ''), fontsize=9)
     ax.legend(fontsize=7, frameon=False)
