@@ -2,6 +2,7 @@
 #SBATCH -N 1
 #SBATCH -n 18
 #SBATCH --time 7-00:00:00
+#SBATCH --signal=B:TERM@600
 #SBATCH --output /scratch/lealaske/se_runs/logs/do_%A_%a.out
 #
 # run_do.sbatch -- one DO run per array task, seeded by POD from the DNS at
@@ -63,7 +64,27 @@ if grep -q '@' "$RUN/casefile.xml"; then
     echo "error: unsubstituted placeholder in $RUN/casefile.xml" >&2; exit 1
 fi
 
+# --- copy to permanent storage ------------------------------------------------
+# /scratch deletes files older than 30 days; /work does not. The run goes to
+# $WORK with the same path, except the archives: of fuentes/do only one every
+# 500 time units (steps 000000, 050000, 100000, ...) is copied. Done every 6
+# hours while the solver runs, when the time limit is 10 minutes away, and
+# once more after the solver ends.
+WORK=/work/lfmi-fns3dbluffbodies/se_runs
+save() {
+    ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' \
+          "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2
+}
+
 # --- solve ------------------------------------------------------------------
 module load gcc openmpi openblas arpack-ng
 cd "$RUN"
-srun "$SOLVER" geometry.xml casefile.xml > run.log 2>&1
+( while sleep 21600; do save; done ) &
+LOOP=$!
+trap 'echo "time limit near: last copy to $WORK"' TERM
+srun "$SOLVER" geometry.xml casefile.xml > run.log 2>&1 &
+RC=0
+wait $! || RC=$?
+kill $LOOP 2>/dev/null || true
+save
+exit $RC

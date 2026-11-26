@@ -180,6 +180,10 @@ private:
     std::vector<Array<OneD, NekDouble>> m_edgeBuf;       ///< (S+1) edges
     Array<OneD, NekDouble> m_tau;                        ///< Np x 2 x nWallPts
 
+    // ---- the modes of the previous output, for O
+    Array<OneD, NekDouble> m_wPrev;    ///< m_w times the modes, S x 2 x m_nPhys
+    bool m_hasPrev = false;            ///< false until the first output
+
     // ---- output
     LibUtilities::H5::FileSharedPtr m_file;
     std::map<std::string, OutSet>   m_sets;

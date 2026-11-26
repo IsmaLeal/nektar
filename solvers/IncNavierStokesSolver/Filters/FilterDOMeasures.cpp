@@ -59,8 +59,11 @@
 //   du/dn < 0 is the bubble and L is the root of the edge polynomial where
 //   it ends; no negative stretch gives the x of the outlet;
 //   and Y_p, the S coefficients of the particle.
+//   Written, per output: O_ij = <u_i, u_j of the previous output>, S x S, row
+//   i then column j; at the first output of a run (a continuation included)
+//   the previous output is the output itself, O_ij = <u_i, u_j>.
 //
-// Output: one HDF5 file (t, step, A_p, M_p, yb_p, dL_p, Y_p; header
+// Output: one HDF5 file (t, step, A_p, M_p, yb_p, dL_p, Y_p, O; header
 // attributes: n_modes, n_particles, dt, output_frequency, antisym_norm =
 // ||antisym(u_fp)||), one row per output, flushed after each row.
 //
@@ -226,6 +229,8 @@ void FilterDOMeasures::v_Initialise(
         nqMax = std::max(nqMax, pFields[0]->GetTotPoints(e));
     }
     m_elmtBuf = Array<OneD, NekDouble>(std::max(nqMax, 1));
+    m_wPrev   = Array<OneD, NekDouble>(std::max(1, S * 2 * m_nPhys), 0.0);
+    m_hasPrev = false;
     m_edgeBuf.resize(S + 1);
     for (int f = 0; f <= S; ++f)
     {
@@ -670,6 +675,7 @@ void FilterDOMeasures::OpenOutput()
     if (S > 0)
     {
         AddSet<float>("Y_p", {T, Np, S});
+        AddSet<double>("O", {T, S, S});
     }
 
     // rows not yet written read as step -1
@@ -880,6 +886,35 @@ void FilterDOMeasures::Compute(
     }
     m_comm->AllReduce(dudn, LibUtilities::ReduceSum);
 
+    // ---- O_ij = <u_i, u_j of the previous output>; m_wPrev holds m_w times
+    // the modes of the previous output, of this one at the first output
+    Array<OneD, NekDouble> O(std::max(1, S * S), 0.0);
+    for (int pass = (m_hasPrev ? 1 : 0); pass < 2; ++pass)
+    {
+        if (pass == 1)
+        {
+            for (int i = 0; i < S; ++i)
+            {
+                for (int j = 0; j < S; ++j)
+                {
+                    O[i * S + j] =
+                        Vmath::Dot(2 * nPhys, U(i, 0),
+                                   m_wPrev.data() + j * 2 * nPhys);
+                }
+            }
+        }
+        for (int f = 0; f < 2 * S; ++f)
+        {
+            Vmath::Vmul(nPhys, m_w.data(), 1, modePhys.data() + f * nPhys, 1,
+                        m_wPrev.data() + f * nPhys, 1);
+        }
+    }
+    m_hasPrev = true;
+    if (S > 0)
+    {
+        m_comm->AllReduce(O, LibUtilities::ReduceSum);
+    }
+
     // ---- the particles (Y gathered on every rank; the rest on rank 0)
     Array<OneD, NekDouble> Y(std::max(1, Np * S), 0.0);
     dom->GatherYi(Y);
@@ -958,6 +993,8 @@ void FilterDOMeasures::Compute(
     if (S > 0)
     {
         PutRow<float>("Y_p", m_row, Yall);
+        PutRow<double>("O", m_row,
+                       std::vector<double>(O.data(), O.data() + S * S));
     }
     ++m_row;
     H5Fflush(m_file->GetId(), H5F_SCOPE_GLOBAL);
