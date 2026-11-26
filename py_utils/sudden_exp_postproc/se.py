@@ -29,7 +29,7 @@ Examples:
     d = se.load(se.h5(run))             # d['t'], d['A_p'], d['M_p'] ...
 
     t, X = se.series(run, 'A')          # A(t) of the DNS, X of shape (T, 1)
-    tc = se.crossings(t, X[:, 0], 0.5 * se.a_fp(100))
+    tc = se.crossings(t, X[:, 0], 0.6 * se.a_fp(100))
 """
 import functools
 import re

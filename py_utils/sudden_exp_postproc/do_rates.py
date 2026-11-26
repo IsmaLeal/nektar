@@ -8,7 +8,7 @@ A_p, or (python extraction) A of the mean, A of every mode and the particle
 coefficients Yi, from which se.do_all rebuilds
     A_p(t) = A[v_mean(t)] + sum_i Y_pi(t) A[v_i(t)].
 Transitions per particle follow the hysteresis rule se.crossings on A with
-the threshold c * A_fp (c = 0.5; A_fp = se.a_fp(100) = 0.701, A of the
+the threshold c * A_fp (c = 0.6; A_fp = se.a_fp(100) = 0.701, A of the
 unforced Re 100 fixed point, the threshold of every A figure); the ensemble
 rate is
     lambda_DO = (total transitions) / (Np (t_end - tmin)),
@@ -16,7 +16,7 @@ Poisson error lambda / sqrt(N). The DNS rate counts the same crossings on
 the A of dns_Re100_sig0.0144_seed45 with the same c, tmin.
 
 Usage:
-    python3 do_rates.py [--sweep DIR] [--out PREFIX] [--c 0.5] [--tmin 100]
+    python3 do_rates.py [--sweep DIR] [--out PREFIX] [--c 0.6] [--tmin 100]
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def main() -> int:
     ap.add_argument("--sweep", type=Path, default=se.RUNS)
     ap.add_argument("--out", type=Path,
                     default=se.RUNS / "do_rates")
-    ap.add_argument("--c", type=float, default=0.5, help="threshold as a fraction of A_fp")
+    ap.add_argument("--c", type=float, default=0.6, help="threshold as a fraction of A_fp")
     ap.add_argument("--tmin", type=float, default=100.0)
     args = ap.parse_args()
     h = args.c * se.a_fp(100)

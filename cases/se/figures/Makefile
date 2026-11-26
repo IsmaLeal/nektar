@@ -14,8 +14,7 @@
 #   open, no dates and no figure numbers (the date is in git):
 #     Re100/phi.pdf, Re100_sig0.0144/vary_S_Np1000_eps1e-4/hist_A.png,
 #     Re100_sig0.0144/do_Re100_sig0.0144_S6_Np1000_seed45_eps0.0001/cross_p269.png
-#   Every script takes --out and writes <figure>.cmd next to the figure (figsave.py)
-#   with the command line that made it. Diagnostics that only make sense with one
+#   Every script takes --out. Diagnostics that only make sense with one
 #   run (stats_*, do_panels_*, burn-in checks) stay in that run's output/. Movies are not in git.
 #
 # Targets regenerate from the local extraction (cases/se/runs):

@@ -6,7 +6,7 @@ Rows S, columns Np; cells show DNS and one DO curve per eps (with several forcin
 
 Uses draw_hist.py.
 
-    python3 grid_hists.py                       q = M, A, Y1, dL and their escape times; S 2 6 8 10 12 16; Np 100 500 1000 2000 5000;
+    python3 grid_hists.py                       q = M, A, Y1, dL and their escape times; S 2 6 8 10 12 14 16 18; Np 100 500 1000 2000 5000;
                                                 eps 1e-4 1e-8 (Y1 is the DO's alone: no DNS curve)
     python3 grid_hists.py --q Y7 --S 8 12 16    any Y<i>, the coordinate on DO mode i: every S given needs S >= i
     python3 grid_hists.py --q M --S 8 12 --Np 1000 5000 --eps 0.0001 --out grid.png
@@ -52,7 +52,7 @@ def pooled(runs, q, h):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pair", default="Re100_sig0.0144")
-    ap.add_argument("--S", type=int, nargs="+", default=[2, 6, 8, 10, 12, 16], help="rows")
+    ap.add_argument("--S", type=int, nargs="+", default=[2, 6, 8, 10, 12, 14, 16, 18], help="rows")
     ap.add_argument("--Np", type=int, nargs="+", default=[100, 500, 1000, 2000, 5000], help="columns")
     ap.add_argument("--eps", type=float, nargs="+", default=[1e-6], help="one DO curve per eps in every cell")
     ap.add_argument("--q", nargs="+", default=list(QS), type=quantity, help="of QS, or Y<i>")

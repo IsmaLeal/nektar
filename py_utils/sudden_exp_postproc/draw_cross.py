@@ -2,12 +2,12 @@
 window, with the crossings of three candidate criteria marked, so the
 criteria can be judged by eye (panel.py --panel cross).
 
-  (1) Schmitt trigger at +-0.5 A_fp on A            (campaign trigger)
+  (1) Schmitt trigger at +-0.6 A_fp on A            (campaign trigger)
   (2) Schmitt trigger at +-A_fp on A                (cores at the fixed points)
-  (3) Schmitt trigger at +-0.5 A_fp on the running mean of A over 50 t.u.
+  (3) Schmitt trigger at +-0.6 A_fp on the running mean of A over 50 t.u.
       (the in-well correlation time: 1/e lag 40-50 t.u. in DNS and DO)
 
-Blue: A(t); gray: running mean; dotted lines +-0.5 A_fp, dashed +-A_fp.
+Blue: A(t); gray: running mean; dotted lines +-0.6 A_fp, dashed +-A_fp.
 Crossing marks: (1) at the top edge, (2) middle-top, (3) bottom, with the
 count of the window in the panel corner and the count of the whole series in
 the title. The window is tlim=T0:T1.
@@ -48,10 +48,10 @@ def draw(ax, curves, tlim='0:4000'):
     t, a = se.series(run, 'A', p); a = a[:, 0]
     t0, t1 = (float(s) for s in tlim.split(':'))
     am = runmean(t, a, WIN)
-    c1, c2, c3 = se.crossings(t, a, 0.5 * W), se.crossings(t, a, W), se.crossings(t, am, 0.5 * W)
+    c1, c2, c3 = se.crossings(t, a, 0.6 * W), se.crossings(t, a, W), se.crossings(t, am, 0.6 * W)
     ax.plot(t, a, color='#0072B2', lw=0.6)
     ax.plot(t, am, color='0.45', lw=0.9)
-    for y, ls in [(0.5 * W, ':'), (W, '--')]:
+    for y, ls in [(0.6 * W, ':'), (W, '--')]:
         ax.axhline(y, color='0.6', lw=0.5, ls=ls); ax.axhline(-y, color='0.6', lw=0.5, ls=ls)
     ax.axhline(0, color='0.8', lw=0.4)
     for c, y, col, mk in [(c1, 1.50, '#D55E00', 'v'), (c2, 1.30, '#009E73', 'v'), (c3, -1.50, '#CC79A7', '^')]:

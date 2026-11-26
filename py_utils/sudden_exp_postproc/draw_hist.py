@@ -4,9 +4,9 @@ Quantities (q=): M (Ducimetiere, centreline v), A = <u, phi>, absM, Y<i> (the
 coordinate on DO mode i, DO runs only: Y1, Y7...), dL (bubble length upper - lower, the
 reattachment rule of the DOMeasures filter: the DO's from its du/dn, a DNS's
 from its near-wall rows, legacy.first_bubble_end), and the escape times (dwell between two
-consecutive crossings) escape_A on A (trigger +-0.5 A_fp), escape_M on M
-(campaign rule, +-c m), escape_Y1 (+-0.5 A_fp, as A: mode 1 is phi to 2%) and
-escape_dL (+-0.5 dL_fp). A DNS curve pools the
+consecutive crossings) escape_A on A (trigger +-0.6 A_fp), escape_M on M
+(campaign rule, +-c m), escape_Y1 (+-0.6 A_fp, as A: mode 1 is phi to 2%) and
+escape_dL (+-0.6 dL_fp). A DNS curve pools the
 seeds given to it; a DO curve pools every particle and every time of its run
 (one particle with @P) and the forcing seeds (_frc) given to it. Densities, so
 DNS (thousands of samples) and DO (millions) compare.
@@ -38,8 +38,8 @@ XLABEL = {'M': 'M', 'A': 'A', 'absM': '|M|', 'Y1': '$Y_1$', 'dL': '$\\Delta L$',
 
 def threshold(q, Re):
     """The crossing threshold of an escape-time quantity, None for the others."""
-    h = {'escape_A': lambda: 0.5 * se.a_fp(Re), 'escape_M': lambda: se.C * se.M_WELL,
-         'escape_Y1': lambda: 0.5 * se.a_fp(Re), 'escape_dL': lambda: 0.5 * se.dl_fp(Re)}.get(q)
+    h = {'escape_A': lambda: 0.6 * se.a_fp(Re), 'escape_M': lambda: se.C * se.M_WELL,
+         'escape_Y1': lambda: 0.6 * se.a_fp(Re), 'escape_dL': lambda: 0.6 * se.dl_fp(Re)}.get(q)
     return h() if h else None
 
 
