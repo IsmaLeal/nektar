@@ -2,6 +2,7 @@
 #SBATCH -N 1
 #SBATCH -n 18
 #SBATCH --time 7-00:00:00
+#SBATCH --signal=B:TERM@600
 #SBATCH --output /scratch/lealaske/se_runs/logs/do_cont_%A_%a.out
 #
 # run_do_cont.sbatch -- continues the DO run of row SLURM_ARRAY_TASK_ID+1 of
@@ -79,8 +80,29 @@ mkdir -p fuentes/chks_c1 fuentes/do_c1
 cp geometry.xml geometry_c1.xml                # first file: names the session (geometry_c1.fld at the end)
 cp geometry.opt geometry_c1.opt                # read as <session>.opt
 
+# --- copy to permanent storage ------------------------------------------------
+# /scratch deletes files older than 30 days; /work does not. The run goes to
+# $WORK with the same path, except the archives: of fuentes/do and fuentes/do_c1
+# only one every 500 time units (steps 000000, 050000, 100000, ...; fuentes/do_c1
+# counts its steps from the restart) is copied. Done every 6 hours while the
+# solver runs, when the time limit is 10 minutes away, and once more after the
+# solver ends.
+WORK=/work/lfmi-fns3dbluffbodies/se_runs
+save() {
+    ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' \
+          "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2
+}
+
 # --- solve ------------------------------------------------------------------
 # the mesh first: every later file replaces the sections of the earlier ones,
 # and the EXPANSIONS of casefile_c1.xml (u,v,p) must replace the mesh's (u)
 module load gcc openmpi openblas arpack-ng
-srun "$SOLVER" --set-start-time "$T0" geometry_c1.xml casefile_c1.xml > run_c1.log 2>&1
+( while sleep 21600; do save; done ) &
+LOOP=$!
+trap 'echo "time limit near: last copy to $WORK"' TERM
+srun "$SOLVER" --set-start-time "$T0" geometry_c1.xml casefile_c1.xml > run_c1.log 2>&1 &
+RC=0
+wait $! || RC=$?
+kill $LOOP 2>/dev/null || true
+save
+exit $RC
