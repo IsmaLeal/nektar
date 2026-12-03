@@ -1,4 +1,7 @@
-# only code is tracked under cases/: scripts, sbatch files, Makefiles
+# only code is tracked under cases/: scripts, sbatch files, Makefiles, and the
+# text written by hand that defines a run and that a tracked script reads
+# (named one by one below). Anything computed by a run or a script (fields,
+# checkpoints, npz, h5, figures) is data and is never tracked.
 *
 !*/
 !*.py
@@ -6,4 +9,14 @@
 !*.sbatch
 !Makefile
 !.gitignore
+!se/templates/casefile_dns.xml
+!se/templates/casefile_do.xml
+!se/templates/dns_sweep.tsv
+!se/templates/do_sweep.tsv
+!se/templates/geometry_m03.xml
+!se/templates/geometry.opt
+!cylinder_flow_v3/templates/sampling.xml.in
+!cylinder_flow_v3/templates/do_pod.xml.in
+!cylinder_flow_v3/templates/do_lap.xml.in
+!cylinder_flow_v3/mesh/geometry.xml
 .idea/
