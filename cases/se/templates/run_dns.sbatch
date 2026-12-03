@@ -3,11 +3,11 @@
 #SBATCH -n 1
 #SBATCH --time 60:00:00
 #SBATCH --signal=B:TERM@600
-#SBATCH --output /scratch/lealaske/se_runs/logs/dns_%A_%a.out
+#SBATCH --output /scratch/lealaske/nektar/cases/se/runs/logs/dns_%A_%a.out
 #
 # run_dns.sbatch -- one forced DNS per array task. Row SLURM_ARRAY_TASK_ID+1
 # of dns_sweep.tsv (Re, sigma, seed, T_END[, NP]) fills casefile_dns.xml; the run lives in
-# /scratch/lealaske/se_runs/Re<Re>_sig<sigma>/dns_Re<Re>_sig<sigma>_seed<seed>/ (one
+# /scratch/lealaske/nektar/cases/se/runs/Re<Re>_sig<sigma>/dns_Re<Re>_sig<sigma>_seed<seed>/ (one
 # directory per (Re, sigma) pair holds its DNS and DO runs; never reused: an
 # existing run dir aborts the task). NP = DOParticles (default 1); a row with
 # NP != 1 gets the suffix _Np<NP> (its forcing = particle 0 of the DO run with
@@ -17,12 +17,12 @@
 # by make_particle_ic.py.
 #
 # Launch from the templates dir, N = number of rows in dns_sweep.tsv:
-#   mkdir -p /scratch/lealaske/se_runs/logs
+#   mkdir -p /scratch/lealaske/nektar/cases/se/runs/logs
 #   sbatch --array=0-$((N-1)) run_dns.sbatch
 set -eu
 
 TPL=$HOME/nektar/cases/se/templates
-ROOT=/scratch/lealaske/se_runs
+ROOT=/scratch/lealaske/nektar/cases/se/runs
 SOLVER=$HOME/nektar/build/solvers/IncNavierStokesSolver/IncNavierStokesSolver
 
 # --- row of the sweep table -------------------------------------------------
@@ -53,7 +53,7 @@ fi
 # /scratch deletes files older than 30 days; /work does not. The whole run goes
 # to $WORK with the same path. Done every 6 hours while the solver runs, when
 # the time limit is 10 minutes away, and once more after the solver ends.
-WORK=/work/lfmi-fns3dbluffbodies/se_runs
+WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 save() {
     ( cd "$ROOT" && rsync -rlptR "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2
 }

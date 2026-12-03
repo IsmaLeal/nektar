@@ -2,7 +2,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --time 12:00:00
-#SBATCH --output /scratch/lealaske/se_runs/logs/add_overlaps_%j.out
+#SBATCH --output /scratch/lealaske/nektar/cases/se/runs/logs/add_overlaps_%j.out
 #
 # add_overlaps.sbatch -- O (the products of the modes of consecutive outputs) for a DO run made before the
 # DOMeasures filter wrote it. For the first segment (fuentes/do, series/measures.h5) and every continuation
@@ -13,7 +13,7 @@
 # whose log (run.log, run_c1.log) has not ended, is skipped and said so.
 #
 # Launch, RUN = the run directory:
-#   sbatch add_overlaps.sbatch /scratch/lealaske/se_runs/Re100_sig0.0144/do_Re100_sig0.0144_S18_Np5000_seed45
+#   sbatch add_overlaps.sbatch /scratch/lealaske/nektar/cases/se/runs/Re100_sig0.0144/do_Re100_sig0.0144_S18_Np5000_seed45
 set -eu
 RUN=$1
 TPL=${TPL:-$HOME/nektar/cases/se/templates}
@@ -51,8 +51,8 @@ rm -r "$TMP"
 # /scratch deletes files older than 30 days; /work does not. RUN/series goes to
 # $WORK with the same path, without the originals *_without_O.h5; a file that is
 # newer in $WORK is kept. A RUN outside $ROOT is not copied.
-ROOT=/scratch/lealaske/se_runs
-WORK=/work/lfmi-fns3dbluffbodies/se_runs
+ROOT=/scratch/lealaske/nektar/cases/se/runs
+WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 case "$RUN" in
     "$ROOT"/*) ( cd "$ROOT" && rsync -rlptuR --exclude='*_without_O.h5' "./${RUN#$ROOT/}/series" "$WORK/" ) ||
                    echo "warning: copy to $WORK failed" >&2 ;;

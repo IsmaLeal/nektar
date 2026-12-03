@@ -3,13 +3,13 @@
 #SBATCH -n 18
 #SBATCH --time 7-00:00:00
 #SBATCH --signal=B:TERM@600
-#SBATCH --output /scratch/lealaske/se_runs/logs/do_%A_%a.out
+#SBATCH --output /scratch/lealaske/nektar/cases/se/runs/logs/do_%A_%a.out
 #
 # run_do.sbatch -- one DO run per array task, seeded by POD from the DNS at
 # its own (Re, sigma). Row SLURM_ARRAY_TASK_ID+1 of do_sweep.tsv
 # (Re, sigma, S, Np, stride, seed, T_END, eps[, fseed]) fills casefile_do.xml;
 # the run lives in
-# /scratch/lealaske/se_runs/Re<Re>_sig<sigma>/do_Re<Re>_sig<sigma>_S<S>_Np<Np>_seed<seed>[_frc<fseed>]/
+# /scratch/lealaske/nektar/cases/se/runs/Re<Re>_sig<sigma>/do_Re<Re>_sig<sigma>_S<S>_Np<Np>_seed<seed>[_frc<fseed>]/
 # (eps is not in the name: it is DOInvCovRegEps of the run's casefile.xml)
 # (one directory per (Re, sigma) pair holds its DNS and DO runs; never
 # reused: an existing run dir aborts the task). The snapshot set is
@@ -19,12 +19,12 @@
 # its own (default: fseed = seed), for repeats that change only the noise.
 #
 # Launch from the templates dir, N = number of rows in do_sweep.tsv:
-#   mkdir -p /scratch/lealaske/se_runs/logs
+#   mkdir -p /scratch/lealaske/nektar/cases/se/runs/logs
 #   sbatch --array=0-$((N-1)) run_do.sbatch
 set -eu
 
 TPL=$HOME/nektar/cases/se/templates
-ROOT=/scratch/lealaske/se_runs
+ROOT=/scratch/lealaske/nektar/cases/se/runs
 SOLVER=$HOME/nektar/build/solvers/IncNavierStokesSolver/IncNavierStokesSolver
 
 # --- row of the sweep table -------------------------------------------------
@@ -70,7 +70,7 @@ fi
 # 500 time units (steps 000000, 050000, 100000, ...) is copied. Done every 6
 # hours while the solver runs, when the time limit is 10 minutes away, and
 # once more after the solver ends.
-WORK=/work/lfmi-fns3dbluffbodies/se_runs
+WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 save() {
     ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' \
           "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2

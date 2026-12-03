@@ -4,7 +4,7 @@
 #SBATCH --ntasks=1
 #SBATCH --exclusive
 #SBATCH --time=12:00:00
-#SBATCH --output=/scratch/lealaske/se_runs/logs/extract_%j.out
+#SBATCH --output=/scratch/lealaske/nektar/cases/se/runs/logs/extract_%j.out
 #
 # extract.sbatch -- interpolate every checkpoint (dns) or every archive
 # (do) of one run on the 901 x 121 plane (the measures are the solver's,
@@ -13,7 +13,7 @@
 #   sbatch extract.sbatch dns RUN
 #   sbatch extract.sbatch do  RUN [KEEP_EVERY]
 #
-# RUN        absolute run directory (/scratch/lealaske/se_runs/...)
+# RUN        absolute run directory (/scratch/lealaske/nektar/cases/se/runs/...)
 # KEEP_EVERY DO only: keep the full plane of mean and modes for archives
 #            whose step is a multiple of KEEP_EVERY*100 (i.e. every
 #            KEEP_EVERY time units). Default 1000. 0 = none.
@@ -76,8 +76,8 @@ echo "$(date) done: $(ls -la "$OUT"/*.h5)"
 # --- copy to permanent storage ------------------------------------------------
 # /scratch deletes files older than 30 days; /work does not. RUN/campos goes to
 # $WORK with the same path. A RUN outside $ROOT is not copied.
-ROOT=/scratch/lealaske/se_runs
-WORK=/work/lfmi-fns3dbluffbodies/se_runs
+ROOT=/scratch/lealaske/nektar/cases/se/runs
+WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 case "$RUN" in
     "$ROOT"/*) ( cd "$ROOT" && rsync -rlptR "./${RUN#$ROOT/}/campos" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2 ;;
     *)         echo "$RUN is not under $ROOT: no copy to $WORK" ;;

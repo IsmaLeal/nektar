@@ -3,7 +3,7 @@
 #SBATCH -n 18
 #SBATCH --time 7-00:00:00
 #SBATCH --signal=B:TERM@600
-#SBATCH --output /scratch/lealaske/se_runs/logs/do_cont_%A_%a.out
+#SBATCH --output /scratch/lealaske/nektar/cases/se/runs/logs/do_cont_%A_%a.out
 #
 # run_do_cont.sbatch -- continues the DO run of row SLURM_ARRAY_TASK_ID+1 of
 # do_sweep.tsv (the run run_do.sbatch made) up to the end time given as first
@@ -24,7 +24,7 @@ set -eu
 
 T_NEW=$1                                       # new end time, an integer
 TPL=$HOME/nektar/cases/se/templates
-ROOT=/scratch/lealaske/se_runs
+ROOT=/scratch/lealaske/nektar/cases/se/runs
 SOLVER=$HOME/nektar/build/solvers/IncNavierStokesSolver/IncNavierStokesSolver
 
 # --- the run of the row -----------------------------------------------------
@@ -87,7 +87,7 @@ cp geometry.opt geometry_c1.opt                # read as <session>.opt
 # counts its steps from the restart) is copied. Done every 6 hours while the
 # solver runs, when the time limit is 10 minutes away, and once more after the
 # solver ends.
-WORK=/work/lfmi-fns3dbluffbodies/se_runs
+WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 save() {
     ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' \
           "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2
