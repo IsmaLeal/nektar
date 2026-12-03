@@ -1,4 +1,5 @@
-# only code is tracked under cases/: scripts, sbatch files, Makefiles, and the
+# only code is tracked under cases/: scripts, sbatch files, Makefiles, gmsh
+# sources (.geo; the .msh and mesh xml made from them are not), and the
 # text written by hand that defines a run and that a tracked script reads
 # (named one by one below). Anything computed by a run or a script (fields,
 # checkpoints, npz, h5, figures) is data and is never tracked.
@@ -8,6 +9,7 @@
 !*.sh
 !*.sbatch
 !Makefile
+!*.geo
 !.gitignore
 !se/templates/casefile_dns.xml
 !se/templates/casefile_do.xml
