@@ -15,8 +15,4 @@
 !se/templates/do_sweep.tsv
 !se/templates/geometry_m03.xml
 !se/templates/geometry.opt
-!cylinder_flow_v3/templates/sampling.xml.in
-!cylinder_flow_v3/templates/do_pod.xml.in
-!cylinder_flow_v3/templates/do_lap.xml.in
-!cylinder_flow_v3/mesh/geometry.xml
 .idea/
