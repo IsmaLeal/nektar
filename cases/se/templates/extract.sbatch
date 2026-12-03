@@ -72,3 +72,13 @@ else
 fi
 rm -rf "$NPZ"
 echo "$(date) done: $(ls -la "$OUT"/*.h5)"
+
+# --- copy to permanent storage ------------------------------------------------
+# /scratch deletes files older than 30 days; /work does not. RUN/campos goes to
+# $WORK with the same path. A RUN outside $ROOT is not copied.
+ROOT=/scratch/lealaske/se_runs
+WORK=/work/lfmi-fns3dbluffbodies/se_runs
+case "$RUN" in
+    "$ROOT"/*) ( cd "$ROOT" && rsync -rlptR "./${RUN#$ROOT/}/campos" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2 ;;
+    *)         echo "$RUN is not under $ROOT: no copy to $WORK" ;;
+esac

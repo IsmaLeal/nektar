@@ -46,4 +46,16 @@ for ARCH in fuentes/do fuentes/do_c*; do
     mv "series/measures${SUF}_with_O.h5" "$M"
 done
 rm -r "$TMP"
+
+# --- copy to permanent storage ------------------------------------------------
+# /scratch deletes files older than 30 days; /work does not. RUN/series goes to
+# $WORK with the same path, without the originals *_without_O.h5; a file that is
+# newer in $WORK is kept. A RUN outside $ROOT is not copied.
+ROOT=/scratch/lealaske/se_runs
+WORK=/work/lfmi-fns3dbluffbodies/se_runs
+case "$RUN" in
+    "$ROOT"/*) ( cd "$ROOT" && rsync -rlptuR --exclude='*_without_O.h5' "./${RUN#$ROOT/}/series" "$WORK/" ) ||
+                   echo "warning: copy to $WORK failed" >&2 ;;
+    *)         echo "$RUN is not under $ROOT: no copy to $WORK" ;;
+esac
 echo "DONE $RUN"
