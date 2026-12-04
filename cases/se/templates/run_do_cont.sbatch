@@ -89,7 +89,7 @@ cp geometry.opt geometry_c1.opt                # read as <session>.opt
 # solver ends.
 WORK=/work/lfmi-fns3dbluffbodies/nektar/cases/se/runs
 save() {
-    ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' \
+    ( cd "$ROOT" && rsync -rlptR --include='*.do_?[05]0000.fld/***' --exclude='fuentes/do*/*' --exclude='fuentes/chks*' \
           "./${RUN#$ROOT/}" "$WORK/" ) || echo "warning: copy to $WORK failed" >&2
 }
 
