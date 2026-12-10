@@ -11,7 +11,9 @@ Sections:
                for the extraction; se re-exports them, so each is defined once.
   runs         run directories of the JED sweep: params(run) reads the name,
                h5(run) is its measures file (the DOMeasures filter; before it, the
-               extraction, whose series legacy.py computes), planes(run) its planes
+               extraction, whose series legacy.py computes), measures_files(run) that
+               file and those of its continuations (measures_c1.h5 ...), read(run, name)
+               one dataset of them joined in time, planes(run) its planes
                file (the JED extraction), find(pair, 'seed45') finds runs.
   rules        C, M_WELL, a_fp(Re), dl_fp(Re): the thresholds of every transition count.
   load         load(f): every dataset of a measures file in a dict.
@@ -21,6 +23,8 @@ Sections:
   crossings    crossings(t, X, h): the hysteresis rule of every transition count.
   modes        mode_overlaps(run): how alike the DO modes of one kept instant and of the next are;
                mode_kinds(run): from it, which modes hold along the run and which flip sign or mix with others.
+  transitions  transitions(t, A, h): the zero of A in each passage from -h to +h; synchronised(run, w): every
+               transition of a DO run in its local time, with its Y.
 
 Examples:
 
@@ -128,6 +132,31 @@ def h5(run):
     return f if f.exists() else planes(run)
 
 
+def measures_files(run):
+    """The measures files of a run in time order: series/measures.h5, then those of its continuations,
+    series/measures_c1.h5, measures_c2.h5 ... (cases/se/templates/run_do_cont.sbatch)."""
+    s = Path(run) / "series"
+    c = {int(m[1]): f for f in s.glob("measures_c*.h5") if (m := re.fullmatch(r"measures_c(\d+)\.h5", f.name))}
+    return [s / "measures.h5"] + [c[k] for k in sorted(c)]
+
+
+def read(run, name, *index):
+    """The dataset name (t, A_p, Y_p ...) of the measures files of a run (measures_files) joined in time, (T, ...),
+    each file sliced by index along the axes after time (do_Y: a particle, a mode). A file followed by another is
+    cut at its last written time, and of the later file only the times after the last one kept are taken (the
+    instant two files share comes from the earlier one)."""
+    files, out, last = measures_files(run), [], -np.inf
+    for k, f in enumerate(files):
+        with h5py.File(f, "r") as h:
+            t = h["t"][:]
+            written = np.argmax(t) + 1
+            first = np.searchsorted(t[:written], last + 1e-6)
+            end = written if k < len(files) - 1 else len(t)
+            out.append(h[name][(slice(first, end),) + index])
+            last = t[written - 1]
+    return np.concatenate(out)
+
+
 def planes(run):
     """The planes file of a run: campos/grid.h5 (DNS: u, v) or campos/measures.h5 (DO: grid/)."""
     run = Path(run)
@@ -221,24 +250,26 @@ def load(f, big=1e8):
 # ---------------------------------------------------------------- series
 @functools.lru_cache(maxsize=None)
 def dns(run):
-    """t, M, A, dL of a DNS, each (T,): particle 0 of its measures file; a run stopped before its final time
-    is cut at its last written time (the rows after it are zeros)."""
+    """t, M, A, dL of a DNS, each (T,): particle 0 of its measures files (read); a run stopped before its final
+    time is cut at its last written time (the rows after it are zeros)."""
     with h5py.File(h5(run), 'r') as h:
         if 'header' not in h:
             return legacy.dns(h)
-        t = h["t"][:]
+        t = read(run, "t")
         n = np.argmax(t) + 1
-        return dict(t=t[:n], M=h["M_p"][:n, 0], A=h["A_p"][:n, 0], dL=h["dL_p"][:n, 0])
+        return dict(t=t[:n], M=read(run, "M_p", 0)[:n], A=read(run, "A_p", 0)[:n], dL=read(run, "dL_p", 0)[:n])
 
 
 @functools.lru_cache(maxsize=None)
 def do_all(run):
-    """t (T,) and the per-particle M, A, dL, Y1, each (T, Np). A run before the filter: legacy.do_all computes
-    them from the planes file the first time and campos/series.h5 keeps them for the next."""
+    """t (T,) and the per-particle M, A, dL, Y1, each (T, Np), from its measures files (read). A run before the
+    filter: legacy.do_all computes them from the planes file the first time and campos/series.h5 keeps them for
+    the next."""
     cache = Path(run) / 'campos/series.h5'
     with h5py.File(h5(run), 'r') as h:
         if 'header' in h:
-            return dict(t=h['t'][:], M=h['M_p'][:], A=h['A_p'][:], dL=h['dL_p'][:], Y1=h['Y_p'][:, :, 0])
+            return dict(t=read(run, "t"), M=read(run, "M_p"), A=read(run, "A_p"), dL=read(run, "dL_p"),
+                        Y1=read(run, "Y_p", slice(None), 0))
         if not cache.exists():
             d = legacy.do_all(h)
             with h5py.File(cache, 'w') as c:
@@ -251,11 +282,12 @@ def do_all(run):
 
 @functools.lru_cache(maxsize=None)
 def do_one(run, p):
-    """t, M, A, dL, Y1 of particle p along a DO run, each (T,)."""
+    """t, M, A, dL, Y1 of particle p along a DO run, each (T,), from its measures files (read)."""
     with h5py.File(h5(run), 'r') as h:
         if 'header' not in h:
             return legacy.do_one(h, p)
-        return dict(t=h['t'][:], M=h['M_p'][:, p], A=h['A_p'][:, p], dL=h['dL_p'][:, p], Y1=h['Y_p'][:, p, 0])
+        return dict(t=read(run, "t"), M=read(run, "M_p", p), A=read(run, "A_p", p), dL=read(run, "dL_p", p),
+                    Y1=read(run, "Y_p", p, 0))
 
 
 def mode_of(q):
@@ -267,11 +299,11 @@ def mode_of(q):
 @functools.lru_cache(maxsize=None)
 def do_Y(run, i, p=None):
     """t (T,) and Y_i, the coordinate on DO mode i (from 1), along a DO run: (T, Np), or (T,) of particle p.
-    Only that mode is read. A run before the filter keeps Y1 alone."""
+    Only that mode is read, from the measures files of the run (read). A run before the filter keeps Y1 alone."""
     with h5py.File(h5(run), "r") as h:
         assert "header" in h, f"{Path(run).name}: a run before the filter, it keeps Y1 alone"
         assert 1 <= i <= h["Y_p"].shape[2], f"{Path(run).name}: no Y{i} here (Y1 to Y{h['Y_p'].shape[2]})"
-        return h["t"][:], h["Y_p"][:, :, i - 1] if p is None else h["Y_p"][:, p, i - 1]
+    return read(run, "t"), read(run, "Y_p", slice(None), i - 1) if p is None else read(run, "Y_p", p, i - 1)
 
 
 def series(run, q, p=None):
@@ -350,3 +382,46 @@ def crossings(t, X, h):
     cross = (st[1:] != st[:-1]) & (st[:-1] != 0)
     out = [t[1:][cross[:, p]] for p in range(col.shape[1])]
     return out[0] if X.ndim == 1 else out
+
+
+# ---------------------------------------------------------------- transitions in local time
+def transitions(t, A, h):
+    """t0 (n,): for every passage of A (T,) from beyond -h to beyond +h during which A changes sign once, the zero
+    of the straight line through the two samples around that change."""
+    t, A = np.asarray(t), np.asarray(A)
+    well = np.where(A > h, 1, np.where(A < -h, -1, 0))
+    i = np.flatnonzero(well)
+    up = np.flatnonzero(np.diff(well[i]) == 2)
+    t0 = []
+    for a, b in zip(i[up], i[up + 1]):
+        change = np.flatnonzero(np.diff(np.sign(A[a:b + 1])))
+        if len(change) == 1:
+            j = a + change[0]
+            t0.append(t[j] - A[j] * (t[j + 1] - t[j]) / (A[j + 1] - A[j]))
+    return np.array(t0)
+
+
+def synchronised(run, w, h=None):
+    """Every transition of every particle of a DO run (transitions, on A, h = 0.6 a_fp(Re) unless given), in its
+    local time tau = t - t0, over [-w, w]. A dict:
+        p (n,)          the particle
+        t0 (n,)         the zero of A
+        tau (n, m)      t - t0 at the m samples around t0, the sample nearest t0 in column m // 2
+        Y (n, m, S)     Y_i(t) of that particle, as the run stores it
+    tau and Y are NaN outside the run."""
+    h = 0.6 * a_fp(params(run)["Re"]) if h is None else h
+    t, A = series(run, "A")
+    dt = t[1] - t[0]
+    assert np.allclose(np.diff(t), dt), f"{Path(run).name}: the series times are not evenly spaced"
+
+    found = [(q, z) for q in range(A.shape[1]) for z in transitions(t, A[:, q], h)]
+    p = np.array([q for q, z in found], dtype=int)
+    t0 = np.array([z for q, z in found])
+    half = int(round(w / dt))
+    cols = np.rint((t0 - t[0]) / dt).astype(int)[:, None] + np.arange(-half, half + 1)[None, :]
+    inside = (cols >= 0) & (cols < len(t))
+    cols = np.clip(cols, 0, len(t) - 1)
+    tau = np.where(inside, t[cols] - t0[:, None], np.nan)
+    Y = read(run, "Y_p")[cols, p[:, None], :]
+    Y[~inside] = np.nan
+    return dict(p=p, t0=t0, tau=tau, Y=Y)
