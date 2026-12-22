@@ -74,9 +74,9 @@
       <F VAR="g1_u,g1_v" FILE="qdag_channel.fld"/>
     </FUNCTION>
     <!-- u_fp of the measure A = <u, phi>, phi = antisym(u_fp)/||antisym(u_fp)||
-         (FilterDOMeasures); ic.chk is the unforced asymmetric fixed point -->
+         (FilterDOMeasures); fp.chk is the unforced asymmetric fixed point -->
     <FUNCTION NAME="FixedPoint">
-      <F VAR="u,v" FILE="ic.chk"/>
+      <F VAR="u,v" FILE="fp.chk"/>
     </FUNCTION>
   </CONDITIONS>
   <FILTERS>
